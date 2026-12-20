@@ -36,10 +36,21 @@
   var jjyuni = deepLink('kr.jjyuni.heyfree');
   document.getElementById('btn-juniper').href = juniper;
   document.getElementById('btn-jjyuni').href = jjyuni;
+  if ((error || !code) && state.indexOf('web.') === 0) {
+    location.replace('/iphone/');
+    return;
+  }
   if (error || !code) {
     document.getElementById('title').textContent = '로그인이 끝나지 않았어요';
     document.getElementById('msg').textContent =
       '앱으로 돌아가서 다시 시도해 주세요. 아래에서 사용 중인 앱을 눌러 주세요.';
+    return;
+  }
+  // 아이폰 웹 대시보드(web.)는 웹 화면으로 돌려보냅니다.
+  if (state.indexOf('web.') === 0) {
+    var wp = new URLSearchParams();
+    wp.set('code', code); wp.set('state', state);
+    location.replace('/iphone/?' + wp.toString());
     return;
   }
   // state 앞부분(jjyuni. / juniper.)으로 어느 앱에서 왔는지 구분해 자동으로 돌려보냅니다.
