@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>앱으로 돌아가는 중</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 40px 24px; text-align: center; color: #16213e; background: #f4f7fb; }
+  h1 { font-size: 22px; }
+  p { color: #445; line-height: 1.6; }
+  a.btn { display: block; max-width: 320px; margin: 14px auto; padding: 16px; border-radius: 14px;
+          background: #16213e; color: #fff; text-decoration: none; font-weight: bold; }
+  a.btn.alt { background: #c8102e; }
+</style>
+</head>
+<body>
+<h1 id="title">앱으로 돌아가는 중입니다</h1>
+<p id="msg">잠시만 기다려 주세요. 자동으로 안 열리면 아래에서 사용 중인 앱을 눌러 주세요.</p>
+<a class="btn" id="btn-juniper" href="#">헤이 주니퍼 무료연결로 돌아가기</a>
+<a class="btn alt" id="btn-jjyuni" href="#">헤이쮸니 무료연결로 돌아가기</a>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var code = q.get('code') || '';
+  var state = q.get('state') || '';
+  var error = q.get('error') || '';
+  function deepLink(scheme) {
+    var p = new URLSearchParams();
+    if (code) p.set('code', code);
+    if (state) p.set('state', state);
+    if (error) p.set('error', error);
+    return scheme + '://auth?' + p.toString();
+  }
+  var juniper = deepLink('kr.heyjuniper.free');
+  var jjyuni = deepLink('kr.jjyuni.heyfree');
+  document.getElementById('btn-juniper').href = juniper;
+  document.getElementById('btn-jjyuni').href = jjyuni;
+  if (error || !code) {
+    document.getElementById('title').textContent = '로그인이 끝나지 않았어요';
+    document.getElementById('msg').textContent =
+      '앱으로 돌아가서 다시 시도해 주세요. 아래에서 사용 중인 앱을 눌러 주세요.';
+    return;
+  }
+  // state 앞부분(jjyuni. / juniper.)으로 어느 앱에서 왔는지 구분해 자동으로 돌려보냅니다.
+  var target = state.indexOf('jjyuni.') === 0 ? jjyuni : juniper;
+  setTimeout(function () { location.href = target; }, 400);
+})();
+</script>
+</body>
+</html>
