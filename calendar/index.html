@@ -230,6 +230,16 @@ table.cowork tr.today td{background:var(--today-bg)}
 .weather-city-row select{flex:1;padding:10px 12px;border:1.5px solid var(--border);
   border-radius:10px;background:var(--surface);color:var(--ink);font-size:15px}
 .weather-note{font-size:12px;color:var(--sub2);line-height:1.5;margin-bottom:12px}
+.lunar-row{display:flex;gap:6px;align-items:center;margin:8px 0 4px}
+.lunar-row input[type=number]{flex:1;min-width:0;padding:10px 8px;border:1.5px solid var(--border);
+  border-radius:10px;outline:none;background:var(--surface);color:var(--ink);text-align:center}
+.lunar-row input[type=number]:focus{border-color:var(--blue)}
+.lunar-row span{font-weight:700;color:var(--sub)}
+.modal label.lunar-leap{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink);
+  margin:8px 0 4px;cursor:pointer}
+.lunar-leap input{width:20px;height:20px}
+.lunar-preview{font-size:13px;font-weight:700;color:var(--deep-text);background:var(--chip-bg);
+  border-radius:10px;padding:9px 12px;margin:8px 0 2px}
 
 </style>
 </head>
@@ -421,32 +431,51 @@ function lunarYearDays(y) {
   for (let i = 0x8000; i > 0x8; i >>= 1) if (LUNAR_INFO[y - 1900] & i) s++;
   return s + lunarLeapDays(y);
 }
+/* 한 해의 달 순서: 평달 뒤에 윤달이 붙는다 (예: 6월, 윤6월, 7월...) */
+function lunarMonthsOf(y) {
+  const out = [];
+  const leap = lunarLeapMonth(y);
+  for (let m = 1; m <= 12; m++) {
+    out.push({ month: m, leap: false, days: lunarMonthDays(y, m) });
+    if (m === leap) out.push({ month: m, leap: true, days: lunarLeapDays(y) });
+  }
+  return out;
+}
 function lunarOf(n) {
-  const p = fromDayNum(n);
-  if (p.y < 1901 || p.y > 2099) return null;
-  let offset = n - dayNum(1900, 1, 31);
+  let offset = n - dayNum(1900, 1, 31); // 음력 1900-01-01
+  if (offset < 0) return null;
   let y = 1900;
   for (;;) {
+    if (y > 2049) return null; // LUNAR_INFO는 1900~2049년
     const yd = lunarYearDays(y);
     if (offset < yd) break;
     offset -= yd; y++;
-    if (y > 2100) return null;
   }
-  const leap = lunarLeapMonth(y);
-  let isLeap = false, m = 1;
-  for (;;) {
-    let md;
-    if (leap !== 0 && m === leap + 1 && !isLeap) { isLeap = true; md = lunarLeapDays(y); }
-    else md = lunarMonthDays(y, m);
-    if (offset < md) break;
-    offset -= md;
-    if (isLeap && m === leap + 1) isLeap = false; else m++;
+  for (const mo of lunarMonthsOf(y)) {
+    if (offset < mo.days) return { year: y, month: mo.month, day: offset + 1, leap: mo.leap };
+    offset -= mo.days;
   }
-  return { year: y, month: m, day: offset + 1, leap: isLeap };
+  return null;
+}
+/* 음력 (y,m,d,윤달) -> 양력 dayNum. 그해 윤달이 없으면 같은 달 평달,
+   30일이 없는 달이면 29일로 당겨서 환산한다. 범위 밖이면 null. */
+function lunarToSolar(y, m, d, leap) {
+  if (!(y >= 1900 && y <= 2049 && m >= 1 && m <= 12 && d >= 1 && d <= 30)) return null;
+  let offset = 0;
+  for (let yy = 1900; yy < y; yy++) offset += lunarYearDays(yy);
+  const months = lunarMonthsOf(y);
+  let target = months.find((mo) => mo.month === m && mo.leap === !!leap);
+  if (!target) target = months.find((mo) => mo.month === m && !mo.leap);
+  for (const mo of months) {
+    if (mo === target) break;
+    offset += mo.days;
+  }
+  offset += Math.min(d, target.days) - 1;
+  return dayNum(1900, 1, 31) + offset;
 }
 function lunarLabel(n) {
   const l = lunarOf(n);
-  return l ? l.month + '.' + l.day : '';
+  return l ? (l.leap ? '윤' : '') + l.month + '.' + l.day : '';
 }
 
 /* ---------------- 공휴일 (안드로이드 Holidays 이식) ---------------- */
@@ -493,9 +522,31 @@ const ANNIV_TYPES = ['생일', '첫만남', '이사', '발령', '승진', '합�
 const ANNIV_DEFAULT_STICKER = {
   '생일': '🎂', '첫만남': '❤️', '이사': '🏠', '발령': '💼', '승진': '🏆', '합격': '🎓'
 };
-/* 기념일: {id, date(ISO), target, type, yearly(bool), sticker} */
+/* 기념일: {id, date, target, type, yearly(bool), sticker,
+   calendarType('solar'|'lunar'), leapMonth(bool)}
+   date는 양력이면 양력 날짜, 음력이면 음력 연-월-일을 그대로 적은 값이다
+   (예: 음력 2026년 2월 30일 -> '2026-02-30'). 옛 데이터는 양력으로 취급. */
 function annivLabel(a) {
   return ((a.target || '') + ' ' + (a.type || '')).trim();
+}
+function annivParts(a) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String((a && a.date) || ''));
+  return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+}
+/* 목록 표시용: '2020년 12월 10일' / '2020년 음력 윤6월 1일' */
+function annivDateLabel(a) {
+  const p = annivParts(a);
+  if (!p) return String((a && a.date) || '');
+  if (a.calendarType === 'lunar') {
+    return p.y + '년 음력 ' + (a.leapMonth ? '윤' : '') + p.m + '월 ' + p.d + '일';
+  }
+  return p.y + '년 ' + p.m + '월 ' + p.d + '일';
+}
+/* 팝업 표시용 음력 구분: 음력이면 '음력 8월 15일', 양력이면 '' */
+function annivLunarLabel(a) {
+  const p = annivParts(a);
+  if (!p || a.calendarType !== 'lunar') return '';
+  return '음력 ' + (a.leapMonth ? '윤' : '') + p.m + '월 ' + p.d + '일';
 }
 function isLeapYear(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
 function anniversariesOn(list, n) {
@@ -504,6 +555,14 @@ function anniversariesOn(list, n) {
   const iso = fmtISO(p.y, p.m, p.d);
   return list.filter((a) => {
     if (!a || !a.date) return false;
+    if (a.calendarType === 'lunar') {
+      const q = annivParts(a);
+      if (!q) return false;
+      if (!a.yearly) return lunarToSolar(q.y, q.m, q.d, a.leapMonth) === n;
+      // 음력 12월은 양력 다음 해 1~2월에 오므로 전년 음력도 함께 본다
+      return [p.y - 1, p.y].some((yy) =>
+        lunarToSolar(yy, q.m, q.d, a.leapMonth) === n);
+    }
     if (!a.yearly) return a.date === iso;
     const an = parseISO(a.date);
     if (an === null) return false;
@@ -516,14 +575,20 @@ function anniversariesOn(list, n) {
 function normalizeAnniversary(o) {
   if (!o || typeof o !== 'object') return null;
   const date = String(o.date || '');
-  if (parseISO(date) === null) return null;
+  const calendarType = o.calendarType === 'lunar' ? 'lunar' : 'solar';
+  if (calendarType === 'lunar') {
+    const p = annivParts({ date });
+    if (!p || p.y < 1900 || p.y > 2049 || p.m < 1 || p.m > 12 || p.d < 1 || p.d > 30) return null;
+  } else if (parseISO(date) === null) return null;
   return {
     id: String(o.id || (date + '|' + (o.target || '') + '|' + (o.type || ''))),
     date,
     target: String(o.target || ''),
     type: String(o.type || ''),
     yearly: !!o.yearly,
-    sticker: String(o.sticker || '')
+    sticker: String(o.sticker || ''),
+    calendarType,
+    leapMonth: calendarType === 'lunar' && !!o.leapMonth
   };
 }
 function normalizeChangeColors(o) {
@@ -1007,9 +1072,10 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     dayNum, fromDayNum, fmtISO, isoOf, parseISO, dowOf, daysInMonth, todayNum, weekOfYear,
     SHIFTS, SHIFTS8, TEAMS, DAY_TEAM, CHANGES, shiftOf, shiftTime, changeColor, teamSubtitle,
-    lunarOf, lunarLabel, holidayName, crc32, unzip, zipStore,
+    lunarOf, lunarToSolar, lunarLeapMonth, lunarLabel, holidayName, crc32, unzip, zipStore,
     STICKERS, ANNIV_TYPES, ANNIV_DEFAULT_STICKER, COLOR_PALETTE,
-    annivLabel, anniversariesOn, normalizeAnniversary, normalizeChangeColors,
+    annivLabel, annivDateLabel, annivLunarLabel, anniversariesOn,
+    normalizeAnniversary, normalizeChangeColors,
     parseSqliteTable, parseDiaryData, parseOwnBackup, buildBackupZip, parseImportZip,
     WEATHER_CITIES, weatherInfo, parseOpenMeteo, nearestCityName
   };
@@ -1031,6 +1097,7 @@ if (typeof module !== 'undefined' && module.exports) {
   let editingAnnivId = null;
   let annivYearly = true;
   let annivSticker = '';
+  let annivCalType = 'solar'; // 'solar' | 'lunar'
   let colorTarget = '';
   let colorSectionOpen = false; // 근무변경 글자 색상 접힘/펼침 (기본 접힘)
   let screen = 'calendar';
@@ -1401,7 +1468,7 @@ if (typeof module !== 'undefined' && module.exports) {
     ).join('');
     $('modal-box').innerHTML =
       '<h2>' + p.m + '월 ' + p.d + '일(' + WD[dowOf(n)] + ')' +
-      (lunar ? '  음 ' + lunar.month + '.' + lunar.day : '') +
+      (lunar ? '  음 ' + (lunar.leap ? '윤' : '') + lunar.month + '.' + lunar.day : '') +
       (holiday ? '  ' + esc(holiday) : '') + '</h2>' +
       '<div class="work">근무: ' + shift + ' · ' + shiftTime(shift) + '</div>' +
       (weatherOf(iso)
@@ -1412,6 +1479,7 @@ if (typeof module !== 'undefined' && module.exports) {
         : '') +
       anniversariesOn(anniversaries, n).map((a) =>
         '<div class="anniv-info">' + esc(a.sticker || '🎉') + ' ' + esc(annivLabel(a)) +
+        (annivLunarLabel(a) ? ' · ' + annivLunarLabel(a) : '') +
         (a.yearly ? ' (매년)' : '') + '</div>').join('') +
       '<label>근무변경</label>' +
       '<select id="f-change">' + options + '</select>' +
@@ -1599,11 +1667,10 @@ if (typeof module !== 'undefined' && module.exports) {
       return ka < kb ? -1 : ka > kb ? 1 : (a.date < b.date ? -1 : 1);
     });
     const rows = sorted.map((a) => {
-      const p = fromDayNum(parseISO(a.date));
       return '<button class="anniv-row" data-action="anniv-edit" data-id="' + esc(a.id) + '">' +
         '<span class="anniv-sticker">' + esc(a.sticker || '🎉') + '</span>' +
         '<span class="anniv-main"><span class="anniv-name">' + esc(annivLabel(a)) + '</span>' +
-        '<span class="anniv-sub">' + p.y + '년 ' + p.m + '월 ' + p.d + '일 · ' +
+        '<span class="anniv-sub">' + annivDateLabel(a) + ' · ' +
         (a.yearly ? '매년 표시' : '이번만') + '</span></span>' +
         '<span class="anniv-arrow">›</span></button>';
     }).join('');
@@ -1631,18 +1698,93 @@ if (typeof module !== 'undefined' && module.exports) {
       '<button class="set-btn" data-action="color-reset-all"><div class="t">색상 모두 기본값으로</div>' +
       '<div class="d">근무변경 글자 색상을 처음 상태로 되돌립니다</div></button>';
   }
+  function lunarInputParts() {
+    const y = parseInt(($('a-lunar-y') || {}).value, 10);
+    const m = parseInt(($('a-lunar-m') || {}).value, 10);
+    const d = parseInt(($('a-lunar-d') || {}).value, 10);
+    const leap = !!($('a-lunar-leap') && $('a-lunar-leap').checked);
+    return { y, m, d, leap };
+  }
+  function updateLunarPreview() {
+    const el = $('a-lunar-preview');
+    if (!el) return;
+    const { y, m, d, leap } = lunarInputParts();
+    const convYear = annivYearly ? fromDayNum(todayNum()).y : y;
+    const conv = lunarToSolar(convYear, m, d, leap);
+    if (conv === null) { el.textContent = '음력 연·월·일을 입력해 주세요'; return; }
+    const p = fromDayNum(conv);
+    let text = (annivYearly ? '올해' : '입력한 해') + ' 양력 ' +
+      (p.y !== convYear ? p.y + '년 ' : '') + p.m + '월 ' + p.d + '일';
+    if (leap && lunarLeapMonth(convYear) !== m) {
+      text += ' · 그해는 윤' + m + '월이 없어 평달로 표시';
+    }
+    const back = lunarOf(conv);
+    if (back && back.day < d) text += ' · 그달은 29일까지라 29일에 표시';
+    el.textContent = text;
+  }
+  function setAnnivCalType(type) {
+    // 양력<->음력 전환 시 서로 환산한 날짜로 맞춰 준다
+    if (type === 'lunar' && annivCalType !== 'lunar') {
+      const n = parseISO($('a-date').value);
+      const l = n === null ? null : lunarOf(n);
+      if (l) {
+        $('a-lunar-y').value = l.year; $('a-lunar-m').value = l.month;
+        $('a-lunar-d').value = l.day; $('a-lunar-leap').checked = l.leap;
+      }
+    } else if (type === 'solar' && annivCalType !== 'solar') {
+      const { y, m, d, leap } = lunarInputParts();
+      const conv = lunarToSolar(y, m, d, leap);
+      if (conv !== null) $('a-date').value = isoOf(conv);
+    }
+    annivCalType = type;
+    document.querySelectorAll('[data-action="anniv-caltype"]').forEach((b) => {
+      b.classList.toggle('sel', b.dataset.caltype === type);
+    });
+    $('a-solar-wrap').classList.toggle('hidden', type !== 'solar');
+    $('a-lunar-wrap').classList.toggle('hidden', type !== 'lunar');
+    updateLunarPreview();
+  }
   function openAnniversary(id) {
     const a = id ? anniversaries.find((x) => x.id === id) : null;
     editingAnnivId = a ? a.id : null;
     annivYearly = a ? !!a.yearly : true;
     annivSticker = a ? (a.sticker || '') : ANNIV_DEFAULT_STICKER['생일'];
+    annivCalType = a && a.calendarType === 'lunar' ? 'lunar' : 'solar';
     const knownType = a && ANNIV_TYPES.includes(a.type);
     const selType = a ? (knownType ? a.type : '직접입력') : '생일';
+    const todayLunar = lunarOf(todayNum()) || { year: 2026, month: 1, day: 1, leap: false };
+    let solarValue = isoOf(todayNum());
+    let lunarValue = todayLunar;
+    if (a && annivCalType === 'lunar') {
+      const parts = a.date.split('-').map(Number);
+      lunarValue = { year: parts[0], month: parts[1], day: parts[2], leap: !!a.leapMonth };
+      const conv = lunarToSolar(parts[0], parts[1], parts[2], a.leapMonth);
+      if (conv !== null) solarValue = isoOf(conv);
+    } else if (a) {
+      solarValue = a.date;
+      lunarValue = lunarOf(parseISO(a.date)) || todayLunar;
+    }
     $('modal-box').innerHTML =
       '<h2>' + (a ? '기념일 수정' : '기념일 추가') + '</h2>' +
+      '<label>날짜 기준</label><div class="team-row">' +
+      '<button type="button" class="team-btn' + (annivCalType === 'solar' ? ' sel' : '') +
+        '" data-action="anniv-caltype" data-caltype="solar">양력</button>' +
+      '<button type="button" class="team-btn' + (annivCalType === 'lunar' ? ' sel' : '') +
+        '" data-action="anniv-caltype" data-caltype="lunar">음력</button></div>' +
+      '<div id="a-solar-wrap"' + (annivCalType === 'solar' ? '' : ' class="hidden"') + '>' +
       '<label>날짜</label>' +
-      '<input type="date" class="date-input" id="a-date" value="' +
-        esc(a ? a.date : isoOf(todayNum())) + '">' +
+      '<input type="date" class="date-input" id="a-date" value="' + esc(solarValue) + '"></div>' +
+      '<div id="a-lunar-wrap"' + (annivCalType === 'lunar' ? '' : ' class="hidden"') + '>' +
+      '<label>음력 날짜</label><div class="lunar-row">' +
+      '<input type="number" id="a-lunar-y" inputmode="numeric" min="1900" max="2049" value="' +
+        lunarValue.year + '"><span>년</span>' +
+      '<input type="number" id="a-lunar-m" inputmode="numeric" min="1" max="12" value="' +
+        lunarValue.month + '"><span>월</span>' +
+      '<input type="number" id="a-lunar-d" inputmode="numeric" min="1" max="30" value="' +
+        lunarValue.day + '"><span>일</span></div>' +
+      '<label class="lunar-leap"><input type="checkbox" id="a-lunar-leap"' +
+        (lunarValue.leap ? ' checked' : '') + '> 윤달인 경우 체크</label>' +
+      '<div class="lunar-preview" id="a-lunar-preview"></div></div>' +
       '<label>대상</label>' +
       '<input type="text" id="a-target" placeholder="예: 엄마, 아내, 나" value="' +
         esc(a ? a.target : '') + '">' +
@@ -1671,10 +1813,26 @@ if (typeof module !== 'undefined' && module.exports) {
         markStickerSelection('anniv-sticker-pick', annivSticker);
       }
     });
+    ['a-lunar-y', 'a-lunar-m', 'a-lunar-d', 'a-lunar-leap'].forEach((elId) => {
+      $(elId).addEventListener('input', updateLunarPreview);
+      $(elId).addEventListener('change', updateLunarPreview);
+    });
+    updateLunarPreview();
   }
   function saveAnniversary() {
-    const date = $('a-date').value;
-    if (!date || parseISO(date) === null) { toast('날짜를 선택해 주세요'); return; }
+    let date, calendarType = annivCalType, leapMonth = false;
+    if (calendarType === 'lunar') {
+      const { y, m, d, leap } = lunarInputParts();
+      if (lunarToSolar(y, m, d, leap) === null) {
+        toast('음력 날짜를 확인해 주세요 (1900~2049년, 1~12월, 1~30일)');
+        return;
+      }
+      date = fmtISO(y, m, d);
+      leapMonth = leap;
+    } else {
+      date = $('a-date').value;
+      if (!date || parseISO(date) === null) { toast('날짜를 선택해 주세요'); return; }
+    }
     const target = $('a-target').value.trim();
     const sel = $('a-type').value;
     const type = sel === '직접입력' ? $('a-type-direct').value.trim() : sel;
@@ -1682,7 +1840,8 @@ if (typeof module !== 'undefined' && module.exports) {
     const item = {
       id: editingAnnivId || ('a' + Date.now().toString(36) +
         Math.floor(Math.random() * 1e6).toString(36)),
-      date, target, type, yearly: annivYearly, sticker: annivSticker
+      date, target, type, yearly: annivYearly, sticker: annivSticker,
+      calendarType, leapMonth
     };
     const idx = anniversaries.findIndex((x) => x.id === item.id);
     if (idx >= 0) anniversaries[idx] = item; else anniversaries.push(item);
@@ -1824,7 +1983,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v2.0<br>' +
+      '<div class="version">부산지하철교대달력 웹 v2.1<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
@@ -2005,11 +2164,15 @@ if (typeof module !== 'undefined' && module.exports) {
         break;
       case 'anniv-add': openAnniversary(null); break;
       case 'anniv-edit': openAnniversary(el.dataset.id); break;
+      case 'anniv-caltype':
+        setAnnivCalType(el.dataset.caltype);
+        break;
       case 'anniv-yearly':
         annivYearly = el.dataset.yearly === '1';
         document.querySelectorAll('[data-action="anniv-yearly"]').forEach((b) => {
           b.classList.toggle('sel', (b.dataset.yearly === '1') === annivYearly);
         });
+        updateLunarPreview();
         break;
       case 'anniv-sticker-pick':
         annivSticker = el.dataset.sticker;
