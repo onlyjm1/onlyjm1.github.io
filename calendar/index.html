@@ -88,16 +88,16 @@ nav.tabs{flex:none;display:flex;background:#0B2A6B;padding:6px 0 calc(8px + env(
 /* 동료근무 표 */
 table.cowork{width:calc(100% - 20px);margin:10px;border-collapse:collapse}
 table.cowork th,table.cowork td{text-align:center;padding:8px 0;border-bottom:1px solid #E3E9F7}
-table.cowork th{background:#0B2A6B;color:#fff;font-size:14px}
+table.cowork th{background:#0B2A6B;color:#fff;font-size:13px}
 table.cowork th.mine{background:#FFD23F;color:#0B2A6B}
-table.cowork td.date{font-size:14px}
+table.cowork td.date{font-size:13px}
 table.cowork td.shift{font-size:17px}
 table.cowork tr.today td{background:#FFF3BF}
 .foot-note{text-align:center;font-size:12px;color:#666;padding:4px 10px 16px}
 
 /* 설정 */
 .team-row{display:flex;gap:8px;margin-bottom:12px}
-.team-btn{flex:1;padding:11px 0;border-radius:12px;background:#E8EEFC;color:#0B2A6B;font-size:16px;font-weight:800}
+.team-btn{flex:1;padding:11px 0;border-radius:12px;background:#E8EEFC;color:#0B2A6B;font-size:15px;font-weight:800}
 .team-btn.sel{background:#155EEF;color:#fff}
 .set-btn{display:block;width:100%;text-align:left;background:#fff;border:1.5px solid #D7DEEE;
   border-radius:12px;padding:13px 14px;margin-bottom:10px}
@@ -241,7 +241,8 @@ function weekOfYear(n) {
 /* ---------------- 근무 계산 ---------------- */
 const SHIFTS = ['주', '야', '비', '휴'];
 const SHIFTS8 = ['주', '주', '야', '비', '휴', '야', '비', '휴'];
-const TEAMS = ['A조', 'B조', 'C조', 'D조'];
+const TEAMS = ['A조', 'B조', 'C조', 'D조', '일근'];
+const DAY_TEAM = 4; // 일근: 평일 주, 토·일·공휴일 휴
 const ANCHOR = dayNum(2010, 5, 3); // A조 주
 const CHANGES = ['변경없음', '주재', '지휴', '휴가', '휴무', '분휴', '병가', '교육', '회의', '촉연',
   '공가', '청휴', '하휴', '출장', '특검', '체련', '연차', '대휴', '외출', '반휴',
@@ -249,9 +250,20 @@ const CHANGES = ['변경없음', '주재', '지휴', '휴가', '휴무', '분휴
 
 /* settings: {team, cycle8Start(ISO ''), cycle8OwnPos(0..7 시행일 내 근무 위치)} */
 function cycle8PosA(settings) {
-  return (((settings.cycle8OwnPos | 0) - settings.team * 2) % 8 + 8) % 8;
+  // 8주기를 설정한 조 기준 (일근으로 바꿔도 A~D조 표시 유지)
+  let t = settings.cycle8Team != null ? settings.cycle8Team : settings.team;
+  t = Math.min(3, Math.max(0, t | 0));
+  return (((settings.cycle8OwnPos | 0) - t * 2) % 8 + 8) % 8;
+}
+function teamSubtitle(team) {
+  return team === DAY_TEAM ? '부산교통공사 일근'
+    : '부산교통공사 4조2교대 · ' + TEAMS[Math.min(3, Math.max(0, team | 0))];
 }
 function shiftOf(n, team, settings) {
+  if (team === DAY_TEAM) {
+    const dow = dowOf(n);
+    return (dow === 0 || dow === 6 || holidayName(n)) ? '휴' : '주';
+  }
   if (settings && settings.cycle8Start) {
     const start = parseISO(settings.cycle8Start);
     if (start !== null && n >= start) {
@@ -760,7 +772,7 @@ async function parseImportZip(bytes) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     dayNum, fromDayNum, fmtISO, isoOf, parseISO, dowOf, daysInMonth, todayNum, weekOfYear,
-    SHIFTS, SHIFTS8, TEAMS, CHANGES, shiftOf, shiftTime, changeColor,
+    SHIFTS, SHIFTS8, TEAMS, DAY_TEAM, CHANGES, shiftOf, shiftTime, changeColor, teamSubtitle,
     lunarOf, lunarLabel, holidayName, crc32, unzip, zipStore,
     parseSqliteTable, parseDiaryData, parseOwnBackup, buildBackupZip, parseImportZip
   };
@@ -794,6 +806,7 @@ if (typeof module !== 'undefined' && module.exports) {
         const data = JSON.parse(raw);
         records = data.records || {};
         settings = Object.assign(settings, data.settings || {});
+        if (!(settings.team >= 0 && settings.team <= DAY_TEAM)) settings.team = 1;
       }
     } catch (e) { /* 저장값이 깨졌으면 빈 상태로 시작 */ }
     const t = fromDayNum(todayNum());
@@ -817,7 +830,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   /* ---------------- 헤더/탭 ---------------- */
   function headerInfo() {
-    const sub = '부산교통공사 4조2교대 · ' + TEAMS[settings.team];
+    const sub = teamSubtitle(settings.team);
     switch (screen) {
       case 'calendar': return { title: curY + '년 ' + curM + '월', sub };
       case 'search': return { title: '메모 검색', sub };
@@ -825,7 +838,7 @@ if (typeof module !== 'undefined' && module.exports) {
         const n = Object.values(records).filter((r) => (r.memo || '').trim()).length;
         return { title: '일정 · 메모', sub: '메모 있는 날짜 ' + n + '건 · 최신순' };
       }
-      case 'coworker': return { title: '동료근무', sub: 'A~D조 오늘부터 14일' };
+      case 'coworker': return { title: '동료근무', sub: 'A~D조·일근 오늘부터 14일' };
       case 'alarm': return { title: '알람', sub };
       case 'settings': return { title: '설정', sub };
       default: return { title: '', sub };
@@ -1066,14 +1079,14 @@ if (typeof module !== 'undefined' && module.exports) {
       html += '<tr class="' + (i === 0 ? 'today' : '') + '">' +
         '<td class="date" style="font-weight:' + (i === 0 ? '800' : '400') + '">' +
         p.m + '/' + p.d + '(' + WD[dowOf(n)] + ')' + (i === 0 ? ' 오늘' : '') + '</td>' +
-        [0, 1, 2, 3].map((t) => {
+        [0, 1, 2, 3, 4].map((t) => {
           const s = shiftOf(n, t, settings);
           const col = (s === '비' || s === '휴') ? '#D81F26' : '#111';
           const bold = t === settings.team || i === 0;
           return '<td class="shift" style="color:' + col + ';font-weight:' + (bold ? '800' : '400') + '">' + s + '</td>';
         }).join('') + '</tr>';
     }
-    return html + '</table><div class="foot-note">주 09:00~18:00 · 야 18:00~익일 09:00 · 비번 · 휴무</div></div>';
+    return html + '</table><div class="foot-note">주 09:00~18:00 · 야 18:00~익일 09:00 · 비번 · 휴무 · 일근은 평일 주, 주말·공휴일 휴</div></div>';
   }
 
   /* ---------------- 알람 ---------------- */
@@ -1150,16 +1163,20 @@ if (typeof module !== 'undefined' && module.exports) {
       '</p></div>' +
       '<button class="set-btn" data-action="alarm-info"><div class="t">근무 알람 설정</div>' +
       '<div class="d">웹 버전 알람 안내와 다음 근무 시작 시간</div></button>' +
-      '<div class="card cycle"><h3>주기 변경 (8주기)</h3><p>' + esc(cycleStatus) + '</p>' +
-      '<p style="margin-top:10px;font-weight:700;color:#555">시행일 내 근무 선택 (주주야비휴야비휴 순서)</p>' +
-      posRow +
-      '<input type="date" class="date-input" id="cycle-date" value="' + esc(start8 || isoOf(todayNum())) + '">' +
-      '<div class="btn-row"><button class="btn primary" data-action="cycle-apply">' +
-      (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
-      (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
-      '</div></div>' +
-      '<div class="version">부산지하철교대달력 웹 v1.3<br>' +
-      '부산교통공사 4조2교대 전용 · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
+      (settings.team === DAY_TEAM
+        ? '<div class="card cycle"><h3>주기 변경 (8주기)</h3><p>' +
+          '일근은 평일 주, 토·일·공휴일 휴로 표시되며 8주기가 적용되지 않습니다.\n' +
+          'A~D조로 돌아오면 기존 8주기 설정이 그대로 유지됩니다.</p></div>'
+        : '<div class="card cycle"><h3>주기 변경 (8주기)</h3><p>' + esc(cycleStatus) + '</p>' +
+          '<p style="margin-top:10px;font-weight:700;color:#555">시행일 내 근무 선택 (주주야비휴야비휴 순서)</p>' +
+          posRow +
+          '<input type="date" class="date-input" id="cycle-date" value="' + esc(start8 || isoOf(todayNum())) + '">' +
+          '<div class="btn-row"><button class="btn primary" data-action="cycle-apply">' +
+          (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
+          (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
+          '</div></div>') +
+      '<div class="version">부산지하철교대달력 웹 v1.4<br>' +
+      '부산교통공사 4조2교대·일근 전용 · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
       '</div></div>';
   }
@@ -1257,19 +1274,21 @@ if (typeof module !== 'undefined' && module.exports) {
       case 'team':
         settings.team = parseInt(el.dataset.team, 10);
         save(); render();
-        toast(TEAMS[settings.team] + '로 바꿨습니다');
+        toast(settings.team === DAY_TEAM ? '일근으로 바꿨습니다' : TEAMS[settings.team] + '로 바꿨습니다');
         break;
       case 'import': $('file-input').click(); break;
       case 'backup': backupDownload(); break;
       case 'alarm-info': go('alarm'); break;
       case 'cycle-pos':
         settings.cycle8OwnPos = parseInt(el.dataset.pos, 10);
+        settings.cycle8Team = settings.team;
         save(); render();
         break;
       case 'cycle-apply': {
         const v = $('cycle-date').value;
         if (!v || parseISO(v) === null) { toast('시행일을 선택해 주세요'); break; }
         settings.cycle8Start = v;
+        settings.cycle8Team = settings.team;
         save(); render();
         toast(v + ' 부터 8주기로 표시합니다');
         break;
