@@ -177,6 +177,39 @@ table.cowork tr.today td{background:var(--today-bg)}
 
 .set-label{font-size:15px;font-weight:800;margin:2px 0 8px}
 
+/* 기념일/스티커/색상 커스텀 (v1.6) */
+.cell-sticker{font-size:13px;line-height:1.15;margin-left:1px}
+.anniv-line{font-size:9px;line-height:1.15;font-weight:700;color:var(--deep-text);text-align:center;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.anniv-info{font-size:14px;font-weight:800;color:var(--deep-text);background:var(--chip-bg);
+  border-radius:10px;padding:8px 12px;margin-bottom:8px}
+.anniv-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);
+  border:1.5px solid var(--border);border-radius:12px;padding:10px 14px;margin-bottom:8px}
+.anniv-row:active{background:var(--bar)}
+.anniv-sticker{font-size:24px;line-height:1}
+.anniv-main{flex:1;display:flex;flex-direction:column;min-width:0}
+.anniv-name{font-size:15px;font-weight:800;color:var(--ink)}
+.anniv-sub{font-size:12px;color:var(--sub2);margin-top:2px}
+.anniv-arrow{font-size:20px;color:var(--faint)}
+.anniv-empty{font-size:13px;color:var(--faint);padding:2px 2px 10px}
+.sticker-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.sticker-btn{width:44px;height:44px;font-size:22px;border-radius:12px;background:var(--chip-bg);
+  display:flex;align-items:center;justify-content:center}
+.sticker-btn.none{font-size:12px;font-weight:800;color:var(--sub);width:auto;padding:0 12px}
+.sticker-btn.sel{outline:3px solid var(--blue);outline-offset:-3px;background:var(--surface)}
+.color-list{border:1.5px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:10px}
+.color-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface);
+  padding:10px 14px;border-bottom:1px solid var(--border-soft)}
+.color-row:last-child{border-bottom:none}
+.color-row:active{background:var(--bar)}
+.color-name{flex:1;font-size:15px;font-weight:800}
+.color-dot{width:22px;height:22px;border-radius:50%;border:1px solid var(--border);flex:none}
+.color-state{font-size:12px;color:var(--sub2);min-width:64px;text-align:right}
+.palette-grid{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
+.palette-dot{width:44px;height:44px;border-radius:50%;border:1px solid var(--border)}
+.palette-dot.sel{outline:3px solid var(--blue);outline-offset:2px}
+.rec-sticker{font-size:15px;margin-left:6px}
+
 </style>
 </head>
 <body>
@@ -307,7 +340,12 @@ function shiftTime(shift) {
     default: return shift;
   }
 }
-function changeColor(change, dark) {
+/* 근무변경 글자 색상 팔레트 (사용자 선택 색은 밝게/어둡게 모두 그대로 사용) */
+const COLOR_PALETTE = ['#D81F26', '#E65100', '#F9A825', '#0A8A3A', '#00838F', '#1565C0',
+  '#155EEF', '#6A1B9A', '#C2185B', '#795548', '#616161', '#111111',
+  '#FF4081', '#00ACC1', '#43A047', '#FB8C00'];
+function changeColor(change, dark, custom) {
+  if (custom && custom[change]) return custom[change];
   if (dark) {
     if (change === '주재') return '#6EA8FF';
     if (['휴가', '지휴', '휴무', '분휴', '대휴', '반휴', '청휴', '하휴', '연차'].includes(change)) return '#FF6B6B';
@@ -423,6 +461,56 @@ function holidayName(n) {
   }
   if (dowOf(n) === 1 && holidayBasic(n - 1)) return '대체공휴일';
   return null;
+}
+
+/* ---------------- 기념일 / 스티커 ---------------- */
+const STICKERS = ['🎂', '🎉', '🎁', '💍', '❤️', '🏠', '🎓', '💼', '🏆', '⭐',
+  '🌸', '🚗', '✈️', '🍚', '🍺', '⚽', '🎵', '📚', '💰', '🌙', '☀️', '👶', '🐶', '💐'];
+const ANNIV_TYPES = ['생일', '첫만남', '이사', '발령', '승진', '합격', '직접입력'];
+const ANNIV_DEFAULT_STICKER = {
+  '생일': '🎂', '첫만남': '❤️', '이사': '🏠', '발령': '💼', '승진': '🏆', '합격': '🎓'
+};
+/* 기념일: {id, date(ISO), target, type, yearly(bool), sticker} */
+function annivLabel(a) {
+  return ((a.target || '') + ' ' + (a.type || '')).trim();
+}
+function isLeapYear(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+function anniversariesOn(list, n) {
+  if (!Array.isArray(list) || !list.length) return [];
+  const p = fromDayNum(n);
+  const iso = fmtISO(p.y, p.m, p.d);
+  return list.filter((a) => {
+    if (!a || !a.date) return false;
+    if (!a.yearly) return a.date === iso;
+    const an = parseISO(a.date);
+    if (an === null) return false;
+    const q = fromDayNum(an);
+    if (q.m === p.m && q.d === p.d) return true;
+    // 2월 29일 기념일은 평년에 2월 28일에 표시
+    return q.m === 2 && q.d === 29 && p.m === 2 && p.d === 28 && !isLeapYear(p.y);
+  });
+}
+function normalizeAnniversary(o) {
+  if (!o || typeof o !== 'object') return null;
+  const date = String(o.date || '');
+  if (parseISO(date) === null) return null;
+  return {
+    id: String(o.id || (date + '|' + (o.target || '') + '|' + (o.type || ''))),
+    date,
+    target: String(o.target || ''),
+    type: String(o.type || ''),
+    yearly: !!o.yearly,
+    sticker: String(o.sticker || '')
+  };
+}
+function normalizeChangeColors(o) {
+  const out = {};
+  if (o && typeof o === 'object') {
+    for (const [k, v] of Object.entries(o)) {
+      if (typeof v === 'string' && /^#[0-9A-Fa-f]{6}$/.test(v)) out[k] = v.toUpperCase();
+    }
+  }
+  return out;
 }
 
 /* ---------------- CRC32 ---------------- */
@@ -755,7 +843,7 @@ function parseDiaryData(bytes) {
       date: fmtISO(y, m, d),
       change: get(row, 'diaryContent').trim(),
       memo: memoLines.join('\n'),
-      ot1: '', ot2: '',
+      ot1: '', ot2: '', sticker: '',
       color: get(row, 'diaryContent2').trim(),
       color2: get(row, 'diaryContent22').trim()
     });
@@ -764,44 +852,58 @@ function parseDiaryData(bytes) {
 }
 
 /* ---------------- 백업 JSON ---------------- */
+/* 반환: {records, anniversaries(null=파일에 없음), changeColors(null=파일에 없음)} */
 function parseOwnBackup(text) {
   const root = JSON.parse(text);
   const arr = Array.isArray(root.records) ? root.records : [];
-  return arr
+  const records = arr
     .map((o) => ({
       date: String(o.date || ''),
       change: String(o.change || ''),
       memo: String(o.memo || ''),
       ot1: String(o.ot1 || ''),
       ot2: String(o.ot2 || ''),
+      sticker: String(o.sticker || ''),
       color: String(o.color || ''),
       color2: String(o.color2 || '')
     }))
     .filter((r) => r.date !== '');
+  const anniversaries = Array.isArray(root.anniversaries)
+    ? root.anniversaries.map(normalizeAnniversary).filter(Boolean) : null;
+  const changeColors = root.changeColors ? normalizeChangeColors(root.changeColors) : null;
+  return { records, anniversaries, changeColors };
 }
-function buildBackupZip(records) {
+function buildBackupZip(records, extras) {
   const sorted = records.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   const root = {
     app: '부산지하철교대달력',
-    version: 1,
+    version: 2,
     exportedAt: isoOf(todayNum()),
     records: sorted.map((r) => ({
       date: r.date, change: r.change || '', memo: r.memo || '',
-      ot1: r.ot1 || '', ot2: r.ot2 || '', color: r.color || '', color2: r.color2 || ''
-    }))
+      ot1: r.ot1 || '', ot2: r.ot2 || '', sticker: r.sticker || '',
+      color: r.color || '', color2: r.color2 || ''
+    })),
+    anniversaries: ((extras && extras.anniversaries) || [])
+      .map(normalizeAnniversary).filter(Boolean),
+    changeColors: normalizeChangeColors(extras && extras.changeColors)
   };
   const json = new TextEncoder().encode(JSON.stringify(root));
   return zipStore([{ name: 'shiftcalendar-backup.json', data: json }]);
 }
 
-/* zip 바이트 -> 기록 배열 (자동 복원용) */
+/* zip 바이트 -> {records, anniversaries, changeColors} (자동 복원용) */
 async function parseImportZip(bytes) {
   const entries = await unzip(bytes);
   if (entries['shiftcalendar-backup.json']) {
     return parseOwnBackup(new TextDecoder('utf-8').decode(entries['shiftcalendar-backup.json']));
   }
-  if (entries['backup/diarydata']) return parseDiaryData(entries['backup/diarydata']);
-  if (entries['diarydata']) return parseDiaryData(entries['diarydata']);
+  if (entries['backup/diarydata']) {
+    return { records: parseDiaryData(entries['backup/diarydata']), anniversaries: null, changeColors: null };
+  }
+  if (entries['diarydata']) {
+    return { records: parseDiaryData(entries['diarydata']), anniversaries: null, changeColors: null };
+  }
   throw new Error('백업 파일을 찾지 못했습니다');
 }
 
@@ -810,6 +912,8 @@ if (typeof module !== 'undefined' && module.exports) {
     dayNum, fromDayNum, fmtISO, isoOf, parseISO, dowOf, daysInMonth, todayNum, weekOfYear,
     SHIFTS, SHIFTS8, TEAMS, DAY_TEAM, CHANGES, shiftOf, shiftTime, changeColor, teamSubtitle,
     lunarOf, lunarLabel, holidayName, crc32, unzip, zipStore,
+    STICKERS, ANNIV_TYPES, ANNIV_DEFAULT_STICKER, COLOR_PALETTE,
+    annivLabel, anniversariesOn, normalizeAnniversary, normalizeChangeColors,
     parseSqliteTable, parseDiaryData, parseOwnBackup, buildBackupZip, parseImportZip
   };
 }
@@ -821,8 +925,14 @@ if (typeof module !== 'undefined' && module.exports) {
 (function () {
   const LS_KEY = 'busan-shift-calendar-v1';
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
-  let records = {};   // date ISO -> {date,change,memo,ot1,ot2,color,color2}
-  let settings = { team: 1, cycle8Start: '', cycle8OwnPos: 0, theme: 'auto' };
+  let records = {};   // date ISO -> {date,change,memo,ot1,ot2,sticker,color,color2}
+  let anniversaries = []; // [{id,date,target,type,yearly,sticker}]
+  let settings = { team: 1, cycle8Start: '', cycle8OwnPos: 0, theme: 'auto', changeColors: {} };
+  let popupSticker = '';
+  let editingAnnivId = null;
+  let annivYearly = true;
+  let annivSticker = '';
+  let colorTarget = '';
   let screen = 'calendar';
   let curY, curM;
   let searchQuery = '';
@@ -842,7 +952,10 @@ if (typeof module !== 'undefined' && module.exports) {
       if (raw) {
         const data = JSON.parse(raw);
         records = data.records || {};
+        anniversaries = (Array.isArray(data.anniversaries) ? data.anniversaries : [])
+          .map(normalizeAnniversary).filter(Boolean);
         settings = Object.assign(settings, data.settings || {});
+        settings.changeColors = normalizeChangeColors(settings.changeColors);
         if (!(settings.team >= 0 && settings.team <= DAY_TEAM)) settings.team = 1;
       }
     } catch (e) { /* 저장값이 깨졌으면 빈 상태로 시작 */ }
@@ -851,7 +964,7 @@ if (typeof module !== 'undefined' && module.exports) {
   }
   function save() {
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify({ records, settings }));
+      localStorage.setItem(LS_KEY, JSON.stringify({ records, settings, anniversaries }));
     } catch (e) {
       toast('저장 공간이 부족합니다. 백업 후 오래된 기록을 정리해 주세요.');
     }
@@ -950,21 +1063,33 @@ if (typeof module !== 'undefined' && module.exports) {
         else if (c === 0) side = '<span class="date-side">' + weekOfYear(n) + '주</span>';
         else if (c === 6) side = '<span class="date-side">' + lunarLabel(n) + '</span>';
         const change = rec ? (rec.change || '').trim() : '';
+        const annivs = anniversariesOn(anniversaries, n);
+        const sticker = (rec && rec.sticker) ? rec.sticker
+          : (annivs.length ? (annivs[0].sticker || '') : '');
         let label, labelHTML;
         if (change) {
           label = change;
-          if (change === '주재') labelHTML = '<span class="pill blue">' + esc(change) + '</span>';
-          else if (change === '휴가') labelHTML = '<span class="pill red">' + esc(change) + '</span>';
-          else labelHTML = '<span style="color:' + changeColor(change, isDark()) + '">' + esc(change) + '</span>';
+          const custom = settings.changeColors[change];
+          if (change === '주재' || change === '휴가') {
+            const bg = custom || (change === '주재' ? '#155EEF' : '#D81F26');
+            labelHTML = '<span class="pill" style="background:' + bg + '">' + esc(change) + '</span>';
+          } else {
+            labelHTML = '<span style="color:' +
+              changeColor(change, isDark(), settings.changeColors) + '">' + esc(change) + '</span>';
+          }
         } else {
           label = shiftOf(n, settings.team, settings);
           const col = (label === '비' || label === '휴') ? 'var(--red)' : 'var(--ink)';
           labelHTML = '<span style="color:' + col + '">' + label + '</span>';
         }
         const memo = rec ? (rec.memo || '').trim() : '';
+        const annivText = annivs.length
+          ? annivLabel(annivs[0]) + (annivs.length > 1 ? ' 외 ' + (annivs.length - 1) : '') : '';
         html += '<div class="cell' + (n === today ? ' today' : '') + '" data-action="day" data-date="' + iso + '">' +
-          '<div class="date-row"><span class="date-num" style="color:' + dc + '">' + day + '</span>' + side + '</div>' +
+          '<div class="date-row"><span class="date-num" style="color:' + dc + '">' + day + '</span>' +
+          (sticker ? '<span class="cell-sticker">' + esc(sticker) + '</span>' : '') + side + '</div>' +
           '<div class="shift-label' + (label.length > 2 ? ' long' : '') + '">' + labelHTML + '</div>' +
+          (annivText ? '<div class="anniv-line">' + esc(annivText) + '</div>' : '') +
           '<div class="memo-prev">' + esc(memo) + '</div></div>';
       }
       html += '</div>';
@@ -986,12 +1111,28 @@ if (typeof module !== 'undefined' && module.exports) {
     render();
   }
 
+  /* ---------------- 스티커 선택 ---------------- */
+  function stickerGridHTML(selected, action) {
+    const none = '<button type="button" class="sticker-btn none' + (!selected ? ' sel' : '') +
+      '" data-action="' + action + '" data-sticker="">없음</button>';
+    return '<div class="sticker-grid">' + none + STICKERS.map((st) =>
+      '<button type="button" class="sticker-btn' + (st === selected ? ' sel' : '') +
+      '" data-action="' + action + '" data-sticker="' + esc(st) + '">' + esc(st) + '</button>'
+    ).join('') + '</div>';
+  }
+  function markStickerSelection(action, value) {
+    document.querySelectorAll('[data-action="' + action + '"]').forEach((el) => {
+      el.classList.toggle('sel', el.dataset.sticker === value);
+    });
+  }
+
   /* ---------------- 날짜 팝업 ---------------- */
   function openDay(iso) {
     popupDate = iso;
     const n = parseISO(iso);
     const p = fromDayNum(n);
-    const rec = records[iso] || { date: iso, change: '', memo: '', ot1: '', ot2: '', color: '', color2: '' };
+    const rec = records[iso] || { date: iso, change: '', memo: '', ot1: '', ot2: '', sticker: '', color: '', color2: '' };
+    popupSticker = rec.sticker || '';
     const shift = shiftOf(n, settings.team, settings);
     const lunar = lunarOf(n);
     const holiday = holidayName(n);
@@ -1006,11 +1147,15 @@ if (typeof module !== 'undefined' && module.exports) {
       (lunar ? '  음 ' + lunar.month + '.' + lunar.day : '') +
       (holiday ? '  ' + esc(holiday) : '') + '</h2>' +
       '<div class="work">근무: ' + shift + ' · ' + shiftTime(shift) + '</div>' +
+      anniversariesOn(anniversaries, n).map((a) =>
+        '<div class="anniv-info">' + esc(a.sticker || '🎉') + ' ' + esc(annivLabel(a)) +
+        (a.yearly ? ' (매년)' : '') + '</div>').join('') +
       '<label>근무변경</label>' +
       '<select id="f-change">' + options + '</select>' +
       '<input type="text" id="f-direct" placeholder="직접 입력" value="' +
         esc(known ? '' : curChange) + '" class="' + (selValue === '직접입력' ? '' : 'hidden') +
         '" style="margin-top:8px">' +
+      '<label>스티커</label>' + stickerGridHTML(popupSticker, 'sticker-pick') +
       '<label>메모</label>' +
       '<textarea id="f-memo" placeholder="메모를 입력하세요">' + esc(rec.memo || '') + '</textarea>' +
       '<div class="ot-row"><div><label>OT1</label><input type="text" id="f-ot1" value="' + esc(rec.ot1 || '') + '"></div>' +
@@ -1040,9 +1185,10 @@ if (typeof module !== 'undefined' && module.exports) {
       memo: $('f-memo').value,
       ot1: $('f-ot1').value.trim(),
       ot2: $('f-ot2').value.trim(),
+      sticker: popupSticker,
       color: old.color || '', color2: old.color2 || ''
     };
-    if (!rec.change && !rec.memo.trim() && !rec.ot1 && !rec.ot2) delete records[iso];
+    if (!rec.change && !rec.memo.trim() && !rec.ot1 && !rec.ot2 && !rec.sticker) delete records[iso];
     else records[iso] = rec;
     save();
     closeModal();
@@ -1065,7 +1211,9 @@ if (typeof module !== 'undefined' && module.exports) {
     const change = (rec.change || '').trim();
     return '<button class="rec-row" data-action="jump" data-date="' + rec.date + '">' +
       '<span class="rec-head">' + p.y + '.' + p.m + '.' + p.d + '(' + WD[dowOf(n)] + ') ' + shift + '</span>' +
-      (change ? '<span class="rec-change" style="color:' + changeColor(change, isDark()) + '">' + esc(change) + '</span>' : '') +
+      (rec.sticker ? '<span class="rec-sticker">' + esc(rec.sticker) + '</span>' : '') +
+      (change ? '<span class="rec-change" style="color:' +
+        changeColor(change, isDark(), settings.changeColors) + '">' + esc(change) + '</span>' : '') +
       ((rec.memo || '').trim() ? '<div class="rec-memo">' + esc(rec.memo.trim()) + '</div>' : '') +
       '</button>';
   }
@@ -1182,6 +1330,117 @@ if (typeof module !== 'undefined' && module.exports) {
   }
 
   /* ---------------- 설정 ---------------- */
+  function anniversarySectionHTML() {
+    const sorted = anniversaries.slice().sort((a, b) => {
+      const ka = a.date.slice(5), kb = b.date.slice(5);
+      return ka < kb ? -1 : ka > kb ? 1 : (a.date < b.date ? -1 : 1);
+    });
+    const rows = sorted.map((a) => {
+      const p = fromDayNum(parseISO(a.date));
+      return '<button class="anniv-row" data-action="anniv-edit" data-id="' + esc(a.id) + '">' +
+        '<span class="anniv-sticker">' + esc(a.sticker || '🎉') + '</span>' +
+        '<span class="anniv-main"><span class="anniv-name">' + esc(annivLabel(a)) + '</span>' +
+        '<span class="anniv-sub">' + p.y + '년 ' + p.m + '월 ' + p.d + '일 · ' +
+        (a.yearly ? '매년 표시' : '이번만') + '</span></span>' +
+        '<span class="anniv-arrow">›</span></button>';
+    }).join('');
+    return '<div class="set-label">기념일</div>' +
+      (rows || '<div class="anniv-empty">등록된 기념일이 없습니다.</div>') +
+      '<button class="set-btn" data-action="anniv-add"><div class="t">+ 기념일 추가</div>' +
+      '<div class="d">생일·첫만남 등 기념일을 달력에 스티커와 함께 표시합니다</div></button>';
+  }
+  function colorSectionHTML() {
+    const names = CHANGES.filter((c) => c !== '변경없음' && c !== '직접입력');
+    const rows = names.map((c) => {
+      const custom = settings.changeColors[c];
+      const eff = changeColor(c, isDark(), settings.changeColors);
+      return '<button class="color-row" data-action="color-edit" data-change="' + esc(c) + '">' +
+        '<span class="color-name" style="color:' + eff + '">' + esc(c) + '</span>' +
+        '<span class="color-dot" style="background:' + eff + '"></span>' +
+        '<span class="color-state">' + (custom ? '사용자 지정' : '기본') + '</span></button>';
+    }).join('');
+    return '<div class="set-label">근무변경 글자 색상</div>' +
+      '<div class="color-list">' + rows + '</div>' +
+      '<button class="set-btn" data-action="color-reset-all"><div class="t">색상 모두 기본값으로</div>' +
+      '<div class="d">근무변경 글자 색상을 처음 상태로 되돌립니다</div></button>';
+  }
+  function openAnniversary(id) {
+    const a = id ? anniversaries.find((x) => x.id === id) : null;
+    editingAnnivId = a ? a.id : null;
+    annivYearly = a ? !!a.yearly : true;
+    annivSticker = a ? (a.sticker || '') : ANNIV_DEFAULT_STICKER['생일'];
+    const knownType = a && ANNIV_TYPES.includes(a.type);
+    const selType = a ? (knownType ? a.type : '직접입력') : '생일';
+    $('modal-box').innerHTML =
+      '<h2>' + (a ? '기념일 수정' : '기념일 추가') + '</h2>' +
+      '<label>날짜</label>' +
+      '<input type="date" class="date-input" id="a-date" value="' +
+        esc(a ? a.date : isoOf(todayNum())) + '">' +
+      '<label>대상</label>' +
+      '<input type="text" id="a-target" placeholder="예: 엄마, 아내, 나" value="' +
+        esc(a ? a.target : '') + '">' +
+      '<label>기념일 종류</label>' +
+      '<select id="a-type">' + ANNIV_TYPES.map((t) =>
+        '<option value="' + esc(t) + '"' + (t === selType ? ' selected' : '') + '>' +
+        esc(t) + '</option>').join('') + '</select>' +
+      '<input type="text" id="a-type-direct" placeholder="직접 입력" value="' +
+        esc(a && !knownType ? a.type : '') + '" class="' +
+        (selType === '직접입력' ? '' : 'hidden') + '" style="margin-top:8px">' +
+      '<label>반복</label><div class="team-row">' +
+      '<button type="button" class="team-btn' + (annivYearly ? ' sel' : '') +
+        '" data-action="anniv-yearly" data-yearly="1">매년 표시</button>' +
+      '<button type="button" class="team-btn' + (!annivYearly ? ' sel' : '') +
+        '" data-action="anniv-yearly" data-yearly="0">이번만</button></div>' +
+      '<label>스티커</label>' + stickerGridHTML(annivSticker, 'anniv-sticker-pick') +
+      '<div class="modal-btns">' +
+      '<button class="btn primary" data-action="anniv-save">저장</button>' +
+      (a ? '<button class="btn danger" data-action="anniv-delete">삭제</button>' : '') +
+      '<button class="btn gray" data-action="modal-close">취소</button></div>';
+    $('overlay').classList.remove('hidden');
+    $('a-type').addEventListener('change', (e) => {
+      $('a-type-direct').classList.toggle('hidden', e.target.value !== '직접입력');
+      if (!editingAnnivId && ANNIV_DEFAULT_STICKER[e.target.value]) {
+        annivSticker = ANNIV_DEFAULT_STICKER[e.target.value];
+        markStickerSelection('anniv-sticker-pick', annivSticker);
+      }
+    });
+  }
+  function saveAnniversary() {
+    const date = $('a-date').value;
+    if (!date || parseISO(date) === null) { toast('날짜를 선택해 주세요'); return; }
+    const target = $('a-target').value.trim();
+    const sel = $('a-type').value;
+    const type = sel === '직접입력' ? $('a-type-direct').value.trim() : sel;
+    if (!target && !type) { toast('대상이나 기념일 종류를 입력해 주세요'); return; }
+    const item = {
+      id: editingAnnivId || ('a' + Date.now().toString(36) +
+        Math.floor(Math.random() * 1e6).toString(36)),
+      date, target, type, yearly: annivYearly, sticker: annivSticker
+    };
+    const idx = anniversaries.findIndex((x) => x.id === item.id);
+    if (idx >= 0) anniversaries[idx] = item; else anniversaries.push(item);
+    save();
+    closeModal();
+    render();
+    toast('기념일을 저장했습니다');
+  }
+  function openColorPicker(change) {
+    colorTarget = change;
+    const custom = settings.changeColors[change];
+    $('modal-box').innerHTML =
+      '<h2>' + esc(change) + ' 글자 색상</h2>' +
+      '<p style="font-size:13px;color:var(--sub);line-height:1.5;margin:8px 0 0">' +
+      '고른 색은 밝게/어둡게 모드 모두 그대로 쓰입니다.' +
+      (change === '주재' || change === '휴가' ? ' 배지 배경색이 바뀝니다.' : '') + '</p>' +
+      '<div class="palette-grid">' + COLOR_PALETTE.map((c) =>
+        '<button type="button" class="palette-dot' + (custom === c ? ' sel' : '') +
+        '" data-action="color-pick" data-color="' + c + '" style="background:' + c +
+        '" aria-label="' + c + '"></button>').join('') + '</div>' +
+      '<div class="modal-btns">' +
+      '<button class="btn gray" data-action="color-default">기본값으로</button>' +
+      '<button class="btn gray" data-action="modal-close">닫기</button></div>';
+    $('overlay').classList.remove('hidden');
+  }
   function settingsHTML() {
     const teamRow = '<div class="team-row">' + TEAMS.map((t, i) =>
       '<button class="team-btn' + (i === settings.team ? ' sel' : '') +
@@ -1206,7 +1465,8 @@ if (typeof module !== 'undefined' && module.exports) {
       [['light', '밝게'], ['dark', '어둡게'], ['auto', '자동']].map(([v, label]) =>
         '<button class="team-btn' + ((settings.theme || 'auto') === v ? ' sel' : '') +
         '" data-action="theme" data-theme="' + v + '">' + label + '</button>').join('') + '</div>';
-    return '<div class="scroll"><div class="pad"><div class="set-label">내 조</div>' + teamRow + themeRow +
+    return '<div class="scroll"><div class="pad"><div class="set-label">내 조</div>' + teamRow +
+      anniversarySectionHTML() + themeRow + colorSectionHTML() +
       '<button class="set-btn" data-action="import"><div class="t">기존 기록 가져오기</div>' +
       '<div class="d">a_shiftworker.zip 또는 이 앱 백업 파일을 선택하면 자동으로 복원됩니다 (현재 기록 ' +
       recordCount() + '건)</div></button>' +
@@ -1236,7 +1496,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v1.5<br>' +
+      '<div class="version">부산지하철교대달력 웹 v1.6<br>' +
       '부산교통공사 4조2교대·일근 전용 · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
       '</div></div>';
@@ -1246,19 +1506,31 @@ if (typeof module !== 'undefined' && module.exports) {
   async function importFile(file) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const rows = await parseImportZip(bytes);
-      if (!rows.length) { toast('가져올 기록이 없습니다'); return; }
+      const data = await parseImportZip(bytes);
+      const rows = data.records || [];
+      if (!rows.length && !data.anniversaries) { toast('가져올 기록이 없습니다'); return; }
       for (const r of rows) records[r.date] = r;
+      if (data.anniversaries) {
+        for (const a of data.anniversaries) {
+          const idx = anniversaries.findIndex((x) => x.id === a.id);
+          if (idx >= 0) anniversaries[idx] = a; else anniversaries.push(a);
+        }
+      }
+      if (data.changeColors) {
+        settings.changeColors = Object.assign({}, settings.changeColors, data.changeColors);
+      }
       save();
       goToday();
-      toast('기록 ' + rows.length + '건을 복원했습니다');
+      toast('기록 ' + rows.length + '건을 복원했습니다' +
+        (data.anniversaries ? ' (기념일 ' + data.anniversaries.length + '건 포함)' : ''));
     } catch (e) {
       toast('가져오기 실패: ' + (e && e.message ? e.message : e));
     }
   }
   function backupDownload() {
     try {
-      const bytes = buildBackupZip(Object.values(records));
+      const bytes = buildBackupZip(Object.values(records),
+        { anniversaries, changeColors: settings.changeColors });
       const blob = new Blob([bytes], { type: 'application/zip' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1361,6 +1633,43 @@ if (typeof module !== 'undefined' && module.exports) {
         toast(v + ' 부터 8주기로 표시합니다');
         break;
       }
+      case 'sticker-pick':
+        popupSticker = el.dataset.sticker;
+        markStickerSelection('sticker-pick', popupSticker);
+        break;
+      case 'anniv-add': openAnniversary(null); break;
+      case 'anniv-edit': openAnniversary(el.dataset.id); break;
+      case 'anniv-yearly':
+        annivYearly = el.dataset.yearly === '1';
+        document.querySelectorAll('[data-action="anniv-yearly"]').forEach((b) => {
+          b.classList.toggle('sel', (b.dataset.yearly === '1') === annivYearly);
+        });
+        break;
+      case 'anniv-sticker-pick':
+        annivSticker = el.dataset.sticker;
+        markStickerSelection('anniv-sticker-pick', annivSticker);
+        break;
+      case 'anniv-save': saveAnniversary(); break;
+      case 'anniv-delete':
+        anniversaries = anniversaries.filter((x) => x.id !== editingAnnivId);
+        save(); closeModal(); render(); toast('기념일을 삭제했습니다');
+        break;
+      case 'color-edit': openColorPicker(el.dataset.change); break;
+      case 'color-pick':
+        settings.changeColors[colorTarget] = el.dataset.color;
+        save(); closeModal(); render();
+        toast(colorTarget + ' 색상을 바꿨습니다');
+        break;
+      case 'color-default':
+        delete settings.changeColors[colorTarget];
+        save(); closeModal(); render();
+        toast(colorTarget + ' 색상을 기본값으로 되돌렸습니다');
+        break;
+      case 'color-reset-all':
+        settings.changeColors = {};
+        save(); render();
+        toast('근무변경 색상을 모두 기본값으로 되돌렸습니다');
+        break;
       case 'cycle-clear':
         settings.cycle8Start = '';
         save(); render();
