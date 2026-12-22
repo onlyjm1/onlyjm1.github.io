@@ -135,11 +135,13 @@ nav.tabs{flex:none;display:flex;background:#0B2A6B;padding:6px 0 calc(8px + env(
 .empty-msg{padding:40px 20px;text-align:center;color:var(--faint);font-size:14px;line-height:1.6}
 
 /* 동료근무 표 */
-table.cowork{width:calc(100% - 20px);margin:10px;border-collapse:collapse}
-table.cowork th,table.cowork td{text-align:center;padding:8px 0;border-bottom:1px solid var(--border-soft)}
+table.cowork{width:calc(100% - 20px);margin:10px;border-collapse:collapse;table-layout:fixed}
+table.cowork th:first-child,table.cowork td.date{width:25%}
+table.cowork th,table.cowork td{text-align:center;padding:8px 0;border-bottom:1px solid var(--border-soft);white-space:nowrap;overflow:hidden}
 table.cowork th{background:#0B2A6B;color:#fff;font-size:13px}
+table.cowork th.mine{font-size:11.5px}
 table.cowork th.mine{background:#FFD23F;color:#0B2A6B}
-table.cowork td.date{font-size:13px}
+table.cowork td.date{font-size:12px}
 table.cowork td.shift{font-size:17px}
 table.cowork tr.today td{background:var(--today-bg)}
 .foot-note{text-align:center;font-size:12px;color:var(--sub2);padding:4px 10px 16px}
@@ -391,12 +393,14 @@ const SHIFTS = ['주', '야', '비', '휴'];
 const SHIFTS8 = ['주', '주', '야', '비', '휴', '야', '비', '휴'];
 const TEAMS = ['A조', 'B조', 'C조', 'D조', '일근'];
 const DAY_TEAM = 4; // 일근: 평일 주, 토·일·공휴일 휴
-const ANCHOR = dayNum(2010, 5, 3); // A조 주
+const ANCHOR = dayNum(2010, 5, 3); // 기준점(B조 표시 유지). 조 순서대로 한 칸씩 다음 근무:
+// 예) 2026-12-22 A 휴, B 주, C 야, D 비 (실기기 확인)
 const CHANGES = ['변경없음', '주재', '지휴', '휴가', '휴무', '분휴', '병가', '교육', '회의', '촉연',
   '공가', '청휴', '하휴', '출장', '특검', '체련', '연차', '대휴', '외출', '반휴',
   '당무', '비당', '검진', '기타', '직접입력'];
 
 /* settings: {team, cycle8Start(ISO ''), cycle8OwnPos(0..7 시행일 내 근무 위치)} */
+/* 8주기: 다음 조 = 패턴 +2칸 (4주기와 같은 방향). 시행일 본인 위치에서 A조 위치 역산 */
 function cycle8PosA(settings) {
   // 8주기를 설정한 조 기준 (일근으로 바꿔도 A~D조 표시 유지)
   let t = settings.cycle8Team != null ? settings.cycle8Team : settings.team;
@@ -420,7 +424,7 @@ function shiftOf(n, team, settings) {
       return SHIFTS8[idx];
     }
   }
-  const idx = (((n - ANCHOR - team) % 4) + 4) % 4;
+  const idx = (((n - ANCHOR + team - 2) % 4) + 4) % 4;
   return SHIFTS[idx];
 }
 function shiftTime(shift) {
@@ -1798,7 +1802,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const today = todayNum();
     let html = '<div class="scroll"><table class="cowork"><tr><th>날짜</th>' +
       TEAMS.map((t, i) => '<th class="' + (i === settings.team ? 'mine' : '') + '">' +
-        t + (i === settings.team ? ' (나)' : '') + '</th>').join('') + '</tr>';
+        t + (i === settings.team ? '(나)' : '') + '</th>').join('') + '</tr>';
     for (let i = 0; i < 14; i++) {
       const n = today + i;
       const p = fromDayNum(n);
@@ -2269,7 +2273,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v2.6<br>' +
+      '<div class="version">부산지하철교대달력 웹 v2.7<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
