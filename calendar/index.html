@@ -19,6 +19,7 @@
   --today-bg:#FFF3BF;--today-line:#F2B705;--empty-cell:#FAFBFE;
   --manual-bg:#E8EEFC;--manual-line:#B9CCF5;--cycle-bg:#FFF8E1;--cycle-line:#F2D492;
   --danger-bg:#FDECEC;--input-line:#B9CCF5;--chip-bg:#E8EEFC;
+  --hol-bg:#FDECEC;--hol-text:#D81F26;
 }
 body.dark{
   --bg:#12161F;--surface:#1B2233;--surface-alt:#232C42;--ink:#F2F5FC;--ink2:#E6EBF7;--ink3:#D5DCEC;
@@ -28,6 +29,7 @@ body.dark{
   --today-bg:#4A3F14;--today-line:#F2B705;--empty-cell:#161C2A;
   --manual-bg:#1D2A4A;--manual-line:#33509E;--cycle-bg:#3A3319;--cycle-line:#8A6D2F;
   --danger-bg:#45222A;--input-line:#33509E;--chip-bg:#232C42;
+  --hol-bg:#5A2436;--hol-text:#FF9EAE;
 }
 @keyframes slideFromRight{from{transform:translateX(46px);opacity:.35}to{transform:translateX(0);opacity:1}}
 @keyframes slideFromLeft{from{transform:translateX(-46px);opacity:.35}to{transform:translateX(0);opacity:1}}
@@ -78,20 +80,37 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 .wd-bar div{flex:1;text-align:center;font-size:15px;font-weight:800}
 .grid{flex:1;display:flex;flex-direction:column;min-height:0}
 .g-row{flex:1;display:flex;min-height:0}
-.cell{flex:1;min-width:0;border:.5px solid var(--border);padding:1px 3px;display:flex;flex-direction:column;background:var(--surface);overflow:hidden}
+.cell{flex:1;min-width:0;border:.5px solid var(--border);padding:1px 2px;display:flex;flex-direction:column;background:var(--surface);overflow:hidden}
 .cell.today{background:var(--today-bg);border:2px solid var(--today-line);border-radius:8px}
 .cell.empty{background:var(--empty-cell)}
-.date-row{display:flex;align-items:baseline;gap:2px}
-.date-num{font-size:13.5px;font-weight:800;line-height:1.15}
-.date-side{flex:1;text-align:right;font-size:8.5px;line-height:1.15;color:var(--side);white-space:nowrap;overflow:hidden}
-.date-side.hol{color:var(--red);font-weight:700}
-.shift-label{text-align:center;font-size:20px;font-weight:800;line-height:1.15;margin-top:1px}
-.shift-label.long{font-size:15px;line-height:1.2}
+/* D안: 첫 줄 날짜+특정일 배지, 둘째 줄 날씨+기온 */
+.date-row{display:flex;align-items:center;gap:2px;min-height:14px}
+.date-num{font-size:13px;font-weight:800;line-height:1.1}
+.hol-badge{background:var(--hol-bg);color:var(--hol-text);font-weight:800;line-height:1.25;
+  border-radius:6px;padding:0 2.5px;white-space:nowrap}
+.date-side{flex:1;text-align:right;font-size:8px;line-height:1.1;color:var(--side);white-space:nowrap;overflow:hidden}
+.wx-row{height:12px;display:flex;align-items:center;gap:0;font-size:9px;font-weight:800;line-height:1.1;white-space:nowrap;overflow:hidden}
+.wx-icon{font-size:11px;margin-right:1px}
+.temp-min{color:var(--blue)}
+.temp-max{color:var(--red)}
+.temp-slash{color:var(--faint);font-weight:700}
+.shift-label{text-align:center;font-size:19px;font-weight:800;line-height:1.08;margin-top:1px}
+.shift-label.long{font-size:14.5px;line-height:1.15}
 .pill{display:inline-block;color:#fff;border-radius:14px;padding:0 7px 1px}
 .pill.blue{background:#155EEF}
 .pill.red{background:#D81F26}
-.memo-prev{flex:1;font-size:10px;line-height:1.15;color:var(--ink2);margin-top:1px;overflow:hidden;
+.memo-prev{flex:1;font-size:9.5px;line-height:1.1;color:var(--ink2);margin-top:1px;overflow:hidden;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
+/* 낮은 화면(작은 아이폰) 6주 달에서도 메모 2줄이 잘리지 않게 한 단계 축소 */
+@media (max-height:700px){
+  .date-row{min-height:13px}
+  .date-num{font-size:12.5px}
+  .wx-row{height:11px}
+  .shift-label{font-size:17.5px}
+  .shift-label.long{font-size:13.5px}
+  .memo-prev{font-size:9px}
+  .anniv-line{font-size:8px}
+}
 
 /* 하단 탭 */
 nav.tabs{flex:none;display:flex;background:#0B2A6B;padding:6px 0 calc(8px + env(safe-area-inset-bottom))}
@@ -186,8 +205,8 @@ table.cowork tr.today td{background:var(--today-bg)}
 .set-label{font-size:15px;font-weight:800;margin:2px 0 8px}
 
 /* 기념일/스티커/색상 커스텀 (v1.6) */
-.cell-sticker{font-size:13px;line-height:1.15;margin-left:1px}
-.anniv-line{font-size:9px;line-height:1.15;font-weight:700;color:var(--deep-text);text-align:center;
+.cell-sticker{font-size:12.5px;line-height:1.15;margin-left:1px}
+.anniv-line{font-size:8.5px;line-height:1.15;font-weight:700;color:var(--deep-text);text-align:center;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .anniv-info{font-size:14px;font-weight:800;color:var(--deep-text);background:var(--chip-bg);
   border-radius:10px;padding:8px 12px;margin-bottom:8px}
@@ -220,8 +239,7 @@ table.cowork tr.today td{background:var(--today-bg)}
 .palette-dot.sel{outline:3px solid var(--blue);outline-offset:2px}
 .rec-sticker{font-size:15px;margin-left:6px}
 
-/* 날씨 (v1.8) */
-.cell-weather{font-size:11px;line-height:1.15;margin-left:1px}
+/* 날씨 (v1.8, 칸 배치는 v2.2 D안) */
 .weather-info{font-size:14px;font-weight:800;color:var(--deep-text);background:var(--chip-bg);
   border-radius:10px;padding:8px 12px;margin:-4px 0 10px}
 .weather-place{font-size:12px;font-weight:700;color:var(--sub2)}
@@ -1381,14 +1399,46 @@ if (typeof module !== 'undefined' && module.exports) {
         const rec = records[iso];
         const holiday = holidayName(n);
         const dc = (c === 0 || holiday) ? 'var(--red)' : c === 6 ? 'var(--blue)' : 'var(--ink)';
-        let side = '';
-        if (holiday) side = '<span class="date-side hol">' + esc(holiday) + '</span>';
-        else if (c === 0) side = '<span class="date-side">' + weekOfYear(n) + '주</span>';
-        else if (c === 6) side = '<span class="date-side">' + lunarLabel(n) + '</span>';
         const change = rec ? (rec.change || '').trim() : '';
         const annivs = anniversariesOn(anniversaries, n);
         const sticker = (rec && rec.sticker) ? rec.sticker
           : (annivs.length ? (annivs[0].sticker || '') : '');
+        // 첫 줄 (D안): 날짜 + 특정일 분홍 배지. 긴 이름(대체공휴일·부처님오신날)도
+        // 칸 안에 완전히 들어가도록 칸 너비 기준으로 배지 글자 크기를 줄인다.
+        // 스티커 때문에 배지가 너무 작아지면 스티커를 기념일 글자 앞(없으면 근무 옆)으로 옮긴다.
+        let badge = '';
+        let stickerPlace = 'row';
+        if (holiday) {
+          const cellInner = window.innerWidth / 7 - 4; // 칸 좌우 패딩 2px씩
+          const dateW = day >= 10 ? 15 : 8.5;
+          let avail = cellInner - dateW - 2 - (sticker ? 15 : 0) - 5;
+          if (sticker && avail / holiday.length < 4.5) {
+            stickerPlace = annivs.length ? 'anniv' : (change.length <= 1 ? 'shift' : 'hide');
+            avail = cellInner - dateW - 2 - 5;
+          }
+          const fs = Math.max(2.5, Math.min(8.5,
+            Math.floor(avail / holiday.length * 10) / 10));
+          badge = '<span class="hol-badge" style="font-size:' + fs + 'px">' +
+            esc(holiday) + '</span>';
+        }
+        // 토요일 음력·일요일 주차는 특정일이 없을 때 첫 줄 오른쪽에 (기존 위치)
+        let side = '';
+        if (!holiday && c === 0) side = '<span class="date-side">' + weekOfYear(n) + '주</span>';
+        else if (!holiday && c === 6) side = '<span class="date-side">' + lunarLabel(n) + '</span>';
+        // 둘째 줄 (D안): 날씨 아이콘 + 최저/최고 기온. 날씨 표시가 켜져 있으면
+        // 데이터 없는 날짜도 고정 높이로 비워 근무 글자 위치가 흔들리지 않게 한다.
+        let wxRow = '';
+        if (settings.weatherOn) {
+          const wx = weatherOf(iso);
+          let inner = '';
+          if (wx) {
+            inner = '<span class="wx-icon">' + wx.icon + '</span>';
+            if (wx.min != null) inner += '<span class="temp-min">' + wx.min + '°</span>';
+            if (wx.min != null && wx.max != null) inner += '<span class="temp-slash">/</span>';
+            if (wx.max != null) inner += '<span class="temp-max">' + wx.max + '°</span>';
+          }
+          wxRow = '<div class="wx-row">' + inner + '</div>';
+        }
         let label, labelHTML;
         if (change) {
           label = change;
@@ -1407,12 +1457,17 @@ if (typeof module !== 'undefined' && module.exports) {
         }
         const memo = rec ? (rec.memo || '').trim() : '';
         const annivText = annivs.length
-          ? annivLabel(annivs[0]) + (annivs.length > 1 ? ' 외 ' + (annivs.length - 1) : '') : '';
+          ? (sticker && stickerPlace === 'anniv' ? sticker + ' ' : '') +
+            annivLabel(annivs[0]) + (annivs.length > 1 ? ' 외 ' + (annivs.length - 1) : '') : '';
         html += '<div class="cell' + (n === today ? ' today' : '') + '" data-action="day" data-date="' + iso + '">' +
           '<div class="date-row"><span class="date-num" style="color:' + dc + '">' + day + '</span>' +
-          (weatherOf(iso) ? '<span class="cell-weather">' + weatherOf(iso).icon + '</span>' : '') +
-          (sticker ? '<span class="cell-sticker">' + esc(sticker) + '</span>' : '') + side + '</div>' +
-          '<div class="shift-label' + (label.length > 2 ? ' long' : '') + '">' + labelHTML + '</div>' +
+          badge +
+          (sticker && stickerPlace === 'row'
+            ? '<span class="cell-sticker">' + esc(sticker) + '</span>' : '') + side + '</div>' +
+          wxRow +
+          '<div class="shift-label' + (label.length > 2 ? ' long' : '') + '">' + labelHTML +
+          (sticker && stickerPlace === 'shift'
+            ? '<span class="cell-sticker">' + esc(sticker) + '</span>' : '') + '</div>' +
           (annivText ? '<div class="anniv-line">' + esc(annivText) + '</div>' : '') +
           '<div class="memo-prev">' + esc(memo) + '</div></div>';
       }
@@ -1983,7 +2038,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v2.1<br>' +
+      '<div class="version">부산지하철교대달력 웹 v2.2<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
@@ -2244,6 +2299,14 @@ if (typeof module !== 'undefined' && module.exports) {
       moveMonth(dx < 0 ? 1 : -1);
     }
   }, { passive: true });
+
+  /* 화면 너비가 바뀌면 특정일 배지 글자 크기를 다시 계산한다 */
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (screen !== 'calendar') return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (screen === 'calendar') render(); }, 150);
+  });
 
   load();
   applyTheme();
