@@ -205,6 +205,10 @@ table.cowork tr.today td{background:var(--today-bg)}
 .hidden{display:none!important}
 
 .set-label{font-size:15px;font-weight:800;margin:2px 0 8px}
+.font-btn{display:block;width:100%;text-align:left;padding:10px 14px;border-radius:12px;background:var(--chip-bg);color:var(--deep-text);margin-bottom:8px}
+.font-btn.sel{background:#155EEF;color:#fff}
+.font-name{display:block;font-size:14px;font-weight:800}
+.font-sample{display:block;font-size:16px;margin-top:2px}
 
 /* 기념일/스티커/색상 커스텀 (v1.6) */
 .cell-sticker{font-size:12.5px;line-height:1.15;margin-left:1px}
@@ -1049,7 +1053,7 @@ function parseDiaryData(bytes) {
 }
 
 /* ---------------- 백업 JSON ---------------- */
-/* 반환: {records, anniversaries, schedules, changeColors, mode, team, prevTeam, logo} (null=파일에 없음) */
+/* 반환: {records, anniversaries, schedules, changeColors, mode, team, prevTeam, logo, font} (null=파일에 없음) */
 function parseOwnBackup(text) {
   const root = JSON.parse(text);
   const arr = Array.isArray(root.records) ? root.records : [];
@@ -1076,7 +1080,9 @@ function parseOwnBackup(text) {
   const prevTeam = typeof root.prevTeam === 'number' ? root.prevTeam : null;
   const logo = typeof root.logo === 'number'
     ? Math.min(4, Math.max(1, Math.round(root.logo))) : null;
-  return { records, anniversaries, schedules, changeColors, mode, team, prevTeam, logo };
+  const font = ['default', 'sans', 'serif', 'casual', 'round'].includes(root.font)
+    ? root.font : null;
+  return { records, anniversaries, schedules, changeColors, mode, team, prevTeam, logo, font };
 }
 function buildBackupJsonText(records, extras) {
   const sorted = records.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
@@ -1099,7 +1105,9 @@ function buildBackupJsonText(records, extras) {
     team: extras && typeof extras.team === 'number' ? extras.team : 1,
     prevTeam: extras && typeof extras.prevTeam === 'number' ? extras.prevTeam : 1,
     logo: extras && typeof extras.logo === 'number'
-      ? Math.min(4, Math.max(1, Math.round(extras.logo))) : 1
+      ? Math.min(4, Math.max(1, Math.round(extras.logo))) : 1,
+    font: extras && ['default', 'sans', 'serif', 'casual', 'round'].includes(extras.font)
+      ? extras.font : 'default'
   };
   return JSON.stringify(root);
 }
@@ -1161,7 +1169,7 @@ function isSqliteData(data) {
 }
 function diaryResult(data) {
   return { records: parseDiaryData(data), anniversaries: null, schedules: null,
-    changeColors: null, mode: null, team: null, prevTeam: null, logo: null };
+    changeColors: null, mode: null, team: null, prevTeam: null, logo: null, font: null };
 }
 
 /* zip 바이트 -> {records, anniversaries, changeColors} (자동 복원용) */
@@ -1292,7 +1300,7 @@ if (typeof module !== 'undefined' && module.exports) {
   let anniversaries = []; // [{id,date,target,type,yearly,sticker}]
   let schedules = []; // [{id,title,repeat,weekdays,monthDay,sticker,important}]
   let settings = { team: 1, mode: 'company', prevTeam: 1, logo: 1, cycle8Start: '', cycle8OwnPos: 0,
-    theme: 'auto', changeColors: {},
+    theme: 'auto', font: 'default', changeColors: {},
     weatherOn: true, weatherCity: '부산', weatherLat: null, weatherLon: null,
     driveConnected: false, driveConnectedAt: 0, drivePeriodDays: 7,
     driveLast: 0, driveStatus: '', driveExistingPending: false };
@@ -1341,6 +1349,7 @@ if (typeof module !== 'undefined' && module.exports) {
         if (!(settings.prevTeam >= 0 && settings.prevTeam <= DAY_TEAM)) settings.prevTeam = 1;
         settings.logo = (settings.logo >= 1 && settings.logo <= 4)
           ? Math.round(settings.logo) : 1;
+        if (!FONT_OPTIONS.some((o) => o.key === settings.font)) settings.font = 'default';
       }
     } catch (e) { /* 저장값이 깨졌으면 빈 상태로 시작 */ }
     const t = fromDayNum(todayNum());
@@ -1373,6 +1382,23 @@ if (typeof module !== 'undefined' && module.exports) {
     document.body.classList.toggle('dark', isDark());
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', isDark() ? '#12161F' : '#0B2A6B');
+  }
+  /* ---------------- 글꼴 ---------------- */
+  const FONT_OPTIONS = [
+    { key: 'default', label: '기본', desc: '폰 글꼴을 따라갑니다',
+      stack: '-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif' },
+    { key: 'sans', label: '고딕', desc: '깔끔한 기본체',
+      stack: '"Nanum Gothic","Apple SD Gothic Neo","Malgun Gothic",sans-serif' },
+    { key: 'serif', label: '명조', desc: '책 같은 느낌',
+      stack: '"Nanum Myeongjo","AppleMyungjo","Batang",serif' },
+    { key: 'casual', label: '손글씨', desc: '손으로 쓴 느낌',
+      stack: '"Nanum Pen Script","Nanum Brush Script","Apple SD Gothic Neo",cursive' },
+    { key: 'round', label: '둥근', desc: '동글동글한 느낌',
+      stack: '"Jua","Nanum Gothic Rounded","Apple SD Gothic Neo",sans-serif' }
+  ];
+  function applyFont() {
+    const opt = FONT_OPTIONS.find((o) => o.key === settings.font) || FONT_OPTIONS[0];
+    document.body.style.fontFamily = opt.stack;
   }
   if (darkQuery && darkQuery.addEventListener) {
     darkQuery.addEventListener('change', () => {
@@ -1536,6 +1562,16 @@ if (typeof module !== 'undefined' && module.exports) {
     const info = headerInfo();
     $('h-title').textContent = info.title;
     $('h-sub').textContent = info.sub;
+    const fontRow = '<div class="set-label">글꼴</div>' +
+      '<div class="weather-note">기본은 폰 글꼴을 따라갑니다. 아이폰에 없는 글꼴은 비슷한 느낌으로 표시돼요.</div>' +
+      FONT_OPTIONS.map((o) => {
+        const sel = (settings.font || 'default') === o.key;
+        return '<button class="font-btn' + (sel ? ' sel' : '') +
+          '" data-action="font" data-font="' + o.key +
+          '" style="font-family:' + o.stack.replace(/"/g, '&quot;') + '">' +
+          '<span class="font-name">' + (sel ? '✓ ' : '') + o.label + ' · ' + o.desc + '</span>' +
+          '<span class="font-sample">가나다 ABC 123 근무 메모</span></button>';
+      }).join('');
     const general = settings.mode === 'general';
     $('banner-company').classList.toggle('hidden', general);
     $('banner-mascot').classList.toggle('hidden', general);
@@ -2320,7 +2356,7 @@ if (typeof module !== 'undefined' && module.exports) {
       : '';
     return '<div class="scroll"><div class="pad">' + modeRow + logoRow +
       '<div class="set-label">내 조</div>' + teamRow +
-      anniversarySectionHTML() + scheduleSectionHTML() + themeRow + weatherSectionHTML() + colorSectionHTML() +
+      anniversarySectionHTML() + scheduleSectionHTML() + themeRow + fontRow + weatherSectionHTML() + colorSectionHTML() +
       '<button class="set-btn" data-action="import"><div class="t">기존 기록 가져오기</div>' +
       '<div class="d">a_shiftworker.zip 또는 이 앱 백업 파일을 선택하면 자동으로 복원됩니다 (현재 기록 ' +
       recordCount() + '건)</div></button>' +
@@ -2356,7 +2392,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v3.3<br>' +
+      '<div class="version">부산지하철교대달력 웹 v3.4<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
@@ -2660,7 +2696,7 @@ if (typeof module !== 'undefined' && module.exports) {
     const text = buildBackupJsonText(Object.values(records),
       { anniversaries, schedules, changeColors: settings.changeColors,
         mode: settings.mode, team: settings.team, prevTeam: settings.prevTeam,
-        logo: settings.logo || 1 });
+        logo: settings.logo || 1, font: settings.font || 'default' });
     const id = await driveFindFileId();
     if (id) {
       await driveFetch('https://www.googleapis.com/upload/drive/v3/files/' + id +
@@ -2750,6 +2786,7 @@ if (typeof module !== 'undefined' && module.exports) {
       settings.changeColors = Object.assign({}, settings.changeColors, data.changeColors);
     }
     if (typeof data.logo === 'number') settings.logo = data.logo;
+    if (data.font) { settings.font = data.font; applyFont(); }
     if (data.mode) {
       settings.mode = data.mode;
       if (typeof data.team === 'number' && data.team >= 0 && data.team <= DAY_TEAM) {
@@ -2772,7 +2809,7 @@ if (typeof module !== 'undefined' && module.exports) {
       const bytes = buildBackupZip(Object.values(records),
         { anniversaries, schedules, changeColors: settings.changeColors,
           mode: settings.mode, team: settings.team, prevTeam: settings.prevTeam,
-          logo: settings.logo || 1 });
+          logo: settings.logo || 1, font: settings.font || 'default' });
       const blob = new Blob([bytes], { type: 'application/zip' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -2883,6 +2920,13 @@ if (typeof module !== 'undefined' && module.exports) {
         toast(settings.theme === 'dark' ? '어둡게(나이트모드)로 바꿨습니다'
           : settings.theme === 'light' ? '밝게 바꿨습니다' : '자동(폰 설정 따름)으로 바꿨습니다');
         break;
+      case 'font': {
+        settings.font = el.dataset.font;
+        save(); applyFont(); render();
+        const fo = FONT_OPTIONS.find((o) => o.key === settings.font);
+        toast('글꼴을 ' + (fo ? fo.label : '기본') + '(으)로 바꿨습니다');
+        break;
+      }
       case 'import': $('file-input').click(); break;
       case 'backup': backupDownload(); break;
       case 'drive-connect': driveRequestToken('connect'); break;
@@ -3073,6 +3117,7 @@ if (typeof module !== 'undefined' && module.exports) {
 
   load();
   applyTheme();
+  applyFont();
   loadWeatherCache();
   render();
   if (driveDue()) driveRequestToken('auto');
