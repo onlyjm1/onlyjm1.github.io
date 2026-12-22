@@ -265,6 +265,18 @@ table.cowork tr.today td{background:var(--today-bg)}
 body.dark .sched-line{color:#FFB74D}
 .anniv-info.sched-info{color:#B45309}
 body.dark .anniv-info.sched-info{color:#FFB74D}
+/* 중요 표시 (v2.5): 칸 전체 빨간 네모 + 진한 빨강 굵은 글씨.
+   오늘 칸과 겹치면 배경은 오늘 강조 유지, 테두리만 빨강으로 바꾼다 */
+.cell.important{border:2px solid var(--red);border-radius:8px}
+.cell.today.important{border-color:var(--red)}
+.sched-line.imp,body.dark .sched-line.imp{color:var(--red);font-weight:800}
+.memo-prev.imp{color:var(--red);font-weight:800}
+.anniv-info.sched-info.imp,body.dark .anniv-info.sched-info.imp{color:var(--red)}
+.anniv-name.imp{color:var(--red)}
+.rec-memo.imp{color:var(--red);font-weight:800}
+.modal label.imp-check{display:flex;align-items:center;gap:8px;font-size:14px;
+  font-weight:700;color:var(--red);margin:10px 0 2px;cursor:pointer}
+.imp-check input{width:20px;height:20px;accent-color:var(--red)}
 /* 기념일 줄 + 스케줄 줄 + 메모가 겹치는 칸만 한 단계 축소해
    6주 달에서도 메모 2줄이 잘리지 않게 한다 */
 .cell.tight .date-row{min-height:12.5px}
@@ -679,7 +691,8 @@ function normalizeSchedule(o) {
     repeat,
     weekdays,
     monthDay,
-    sticker: String(o.sticker || '')
+    sticker: String(o.sticker || ''),
+    important: !!o.important
   };
 }
 function normalizeChangeColors(o) {
@@ -1022,7 +1035,7 @@ function parseDiaryData(bytes) {
       date: fmtISO(y, m, d),
       change: get(row, 'diaryContent').trim(),
       memo: memoLines.join('\n'),
-      ot1: '', ot2: '', sticker: '',
+      ot1: '', ot2: '', sticker: '', important: false,
       color: get(row, 'diaryContent2').trim(),
       color2: get(row, 'diaryContent22').trim()
     });
@@ -1043,6 +1056,7 @@ function parseOwnBackup(text) {
       ot1: String(o.ot1 || ''),
       ot2: String(o.ot2 || ''),
       sticker: String(o.sticker || ''),
+      important: !!o.important,
       color: String(o.color || ''),
       color2: String(o.color2 || '')
     }))
@@ -1068,6 +1082,7 @@ function buildBackupJsonText(records, extras) {
     records: sorted.map((r) => ({
       date: r.date, change: r.change || '', memo: r.memo || '',
       ot1: r.ot1 || '', ot2: r.ot2 || '', sticker: r.sticker || '',
+      important: !!r.important,
       color: r.color || '', color2: r.color2 || ''
     })),
     anniversaries: ((extras && extras.anniversaries) || [])
@@ -1187,9 +1202,9 @@ if (typeof module !== 'undefined' && module.exports) {
 (function () {
   const LS_KEY = 'busan-shift-calendar-v1';
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
-  let records = {};   // date ISO -> {date,change,memo,ot1,ot2,sticker,color,color2}
+  let records = {};   // date ISO -> {date,change,memo,ot1,ot2,sticker,important,color,color2}
   let anniversaries = []; // [{id,date,target,type,yearly,sticker}]
-  let schedules = []; // [{id,title,repeat,weekdays,monthDay,sticker}]
+  let schedules = []; // [{id,title,repeat,weekdays,monthDay,sticker,important}]
   let settings = { team: 1, mode: 'company', prevTeam: 1, logo: 1, cycle8Start: '', cycle8OwnPos: 0,
     theme: 'auto', changeColors: {},
     weatherOn: true, weatherCity: '부산', weatherLat: null, weatherLon: null,
@@ -1491,7 +1506,9 @@ if (typeof module !== 'undefined' && module.exports) {
         const dc = (c === 0 || holiday) ? 'var(--red)' : c === 6 ? 'var(--blue)' : 'var(--ink)';
         const change = rec ? (rec.change || '').trim() : '';
         const annivs = anniversariesOn(anniversaries, n);
-        const scheds = schedulesOn(schedules, n);
+        const scheds = schedulesOn(schedules, n)
+          .slice().sort((a, b) => (b.important ? 1 : 0) - (a.important ? 1 : 0));
+        const impDay = !!(rec && rec.important) || scheds.some((s) => s.important);
         const sticker = (rec && rec.sticker) ? rec.sticker
           : (annivs.length ? (annivs[0].sticker || '') : '');
         // 첫 줄 (D안): 날짜 + 특정일 분홍 배지. 긴 이름(대체공휴일·부처님오신날)도
@@ -1557,6 +1574,7 @@ if (typeof module !== 'undefined' && module.exports) {
         // 6주 달에서도 메모 2줄이 잘리지 않게 한다 (.cell.tight)
         const tight = annivText && schedText && memo;
         html += '<div class="cell' + (n === today ? ' today' : '') +
+          (impDay ? ' important' : '') +
           (tight ? ' tight' : '') + '" data-action="day" data-date="' + iso + '">' +
           '<div class="date-row"><span class="date-num" style="color:' + dc + '">' + day + '</span>' +
           badge +
@@ -1567,8 +1585,10 @@ if (typeof module !== 'undefined' && module.exports) {
           (sticker && stickerPlace === 'shift'
             ? '<span class="cell-sticker">' + esc(sticker) + '</span>' : '') + '</div>' +
           (annivText ? '<div class="anniv-line">' + esc(annivText) + '</div>' : '') +
-          (schedText ? '<div class="sched-line">' + esc(schedText) + '</div>' : '') +
-          '<div class="memo-prev">' + esc(memo) + '</div></div>';
+          (schedText ? '<div class="sched-line' +
+            (scheds[0].important ? ' imp' : '') + '">' + esc(schedText) + '</div>' : '') +
+          '<div class="memo-prev' + (rec && rec.important ? ' imp' : '') + '">' +
+          esc(memo) + '</div></div>';
       }
       html += '</div>';
     }
@@ -1609,7 +1629,7 @@ if (typeof module !== 'undefined' && module.exports) {
     popupDate = iso;
     const n = parseISO(iso);
     const p = fromDayNum(n);
-    const rec = records[iso] || { date: iso, change: '', memo: '', ot1: '', ot2: '', sticker: '', color: '', color2: '' };
+    const rec = records[iso] || { date: iso, change: '', memo: '', ot1: '', ot2: '', sticker: '', important: false, color: '', color2: '' };
     popupSticker = rec.sticker || '';
     const shift = shiftOf(n, settings.team, settings);
     const lunar = lunarOf(n);
@@ -1636,8 +1656,10 @@ if (typeof module !== 'undefined' && module.exports) {
         (annivLunarLabel(a) ? ' · ' + annivLunarLabel(a) : '') +
         (a.yearly ? ' (매년)' : '') + '</div>').join('') +
       schedulesOn(schedules, n).map((sch) =>
-        '<div class="anniv-info sched-info">' + esc(sch.sticker || '📌') + ' ' +
-        esc(sch.title) + ' · ' + esc(scheduleRepeatLabel(sch)) + '</div>').join('') +
+        '<div class="anniv-info sched-info' + (sch.important ? ' imp' : '') + '">' +
+        esc(sch.sticker || '📌') + ' ' +
+        esc(sch.title) + ' · ' + esc(scheduleRepeatLabel(sch)) +
+        (sch.important ? ' · 중요' : '') + '</div>').join('') +
       '<label>근무변경</label>' +
       '<select id="f-change">' + options + '</select>' +
       '<input type="text" id="f-direct" placeholder="직접 입력" value="' +
@@ -1646,6 +1668,9 @@ if (typeof module !== 'undefined' && module.exports) {
       '<label>스티커</label>' + stickerGridHTML(popupSticker, 'sticker-pick') +
       '<label>메모</label>' +
       '<textarea id="f-memo" placeholder="메모를 입력하세요">' + esc(rec.memo || '') + '</textarea>' +
+      '<label class="imp-check"><input type="checkbox" id="f-important"' +
+      (rec.important ? ' checked' : '') +
+      '> 중요 표시 (달력 칸에 빨간 네모로 표시)</label>' +
       '<div class="ot-row"><div><label>OT1</label><input type="text" id="f-ot1" value="' + esc(rec.ot1 || '') + '"></div>' +
       '<div><label>OT2</label><input type="text" id="f-ot2" value="' + esc(rec.ot2 || '') + '"></div></div>' +
       '<div class="modal-btns">' +
@@ -1674,9 +1699,11 @@ if (typeof module !== 'undefined' && module.exports) {
       ot1: $('f-ot1').value.trim(),
       ot2: $('f-ot2').value.trim(),
       sticker: popupSticker,
+      important: $('f-important').checked,
       color: old.color || '', color2: old.color2 || ''
     };
-    if (!rec.change && !rec.memo.trim() && !rec.ot1 && !rec.ot2 && !rec.sticker) delete records[iso];
+    if (!rec.change && !rec.memo.trim() && !rec.ot1 && !rec.ot2 && !rec.sticker &&
+        !rec.important) delete records[iso];
     else records[iso] = rec;
     save();
     closeModal();
@@ -1702,7 +1729,8 @@ if (typeof module !== 'undefined' && module.exports) {
       (rec.sticker ? '<span class="rec-sticker">' + esc(rec.sticker) + '</span>' : '') +
       (change ? '<span class="rec-change" style="color:' +
         changeColor(change, isDark(), settings.changeColors) + '">' + esc(change) + '</span>' : '') +
-      ((rec.memo || '').trim() ? '<div class="rec-memo">' + esc(rec.memo.trim()) + '</div>' : '') +
+      ((rec.memo || '').trim() ? '<div class="rec-memo' + (rec.important ? ' imp' : '') +
+        '">' + esc(rec.memo.trim()) + '</div>' : '') +
       '</button>';
   }
   function searchHTML() {
@@ -1840,8 +1868,10 @@ if (typeof module !== 'undefined' && module.exports) {
     const rows = schedules.map((sch) =>
       '<button class="anniv-row" data-action="sched-edit" data-id="' + esc(sch.id) + '">' +
       '<span class="anniv-sticker">' + esc(sch.sticker || '📌') + '</span>' +
-      '<span class="anniv-main"><span class="anniv-name">' + esc(sch.title) + '</span>' +
-      '<span class="anniv-sub">' + esc(scheduleRepeatLabel(sch)) + '</span></span>' +
+      '<span class="anniv-main"><span class="anniv-name' +
+      (sch.important ? ' imp' : '') + '">' + esc(sch.title) + '</span>' +
+      '<span class="anniv-sub">' + esc(scheduleRepeatLabel(sch)) +
+      (sch.important ? ' · 중요' : '') + '</span></span>' +
       '<span class="anniv-arrow">›</span></button>').join('');
     return '<div class="set-label">스케줄</div>' +
       (rows || '<div class="anniv-empty">등록된 스케줄이 없습니다.</div>') +
@@ -2050,6 +2080,9 @@ if (typeof module !== 'undefined' && module.exports) {
       '<div class="weather-note" style="margin:6px 0 0">' +
       '그달에 없는 날짜(예: 2월 31일)는 그달 말일에 표시됩니다.</div></div>' +
       '<label>스티커</label>' + stickerGridHTML(schedSticker, 'sched-sticker-pick') +
+      '<label class="imp-check"><input type="checkbox" id="s-important"' +
+      (sch && sch.important ? ' checked' : '') +
+      '> 중요 표시 (달력 칸에 빨간 네모로 표시)</label>' +
       '<div class="modal-btns">' +
       '<button class="btn primary" data-action="sched-save">저장</button>' +
       (sch ? '<button class="btn danger" data-action="sched-delete">삭제</button>' : '') +
@@ -2069,7 +2102,8 @@ if (typeof module !== 'undefined' && module.exports) {
       repeat: schedRepeat,
       weekdays: schedWeekdays.slice().sort((a, b) => a - b),
       monthDay: parseInt($('s-monthday').value, 10) || 1,
-      sticker: schedSticker
+      sticker: schedSticker,
+      important: $('s-important').checked
     });
     if (!item) { toast('스케줄 내용을 확인해 주세요'); return; }
     const idx = schedules.findIndex((x) => x.id === item.id);
@@ -2216,7 +2250,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v2.4<br>' +
+      '<div class="version">부산지하철교대달력 웹 v2.5<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
