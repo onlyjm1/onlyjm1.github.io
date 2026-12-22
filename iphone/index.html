@@ -46,6 +46,18 @@
     border-radius:18px; background:#1c3a66; color:#fff; font-size:17px; font-weight:700; padding:16px 8px; margin-bottom:12px; }
   .small { font-size:13px; color:#93aed4; text-align:center; line-height:1.6; }
   .hidden { display:none !important; }
+  .routine-summary { display:block; font-size:13px; font-weight:500; color:#bcd3f2; margin-top:5px; line-height:1.35; }
+  label.field { display:block; margin:14px 0 6px; color:#bcd3f2; font-size:14px; font-weight:700; }
+  select, input[type="time"], input[type="range"] { width:100%; min-height:52px; border-radius:14px;
+    border:1px solid rgba(255,255,255,.25); background:#10294d; color:#fff; font-size:17px; padding:10px 12px; }
+  input[type="range"] { padding:0; accent-color:#5eead4; }
+  .modal { position:fixed; inset:0; background:rgba(3,10,24,.72); display:flex; align-items:center;
+    justify-content:center; padding:20px; z-index:20; }
+  .modal-card { width:min(460px,100%); background:#10294d; border:1px solid rgba(255,255,255,.25);
+    border-radius:22px; padding:20px; }
+  .modal-card h2 { margin:0 0 14px; font-size:21px; }
+  .modal-card button { width:100%; min-height:58px; margin-bottom:10px; }
+  .footer { margin-top:26px; text-align:center; color:#8fa6be; font-size:12px; line-height:1.65; }
 </style>
 </head>
 <body>
@@ -88,6 +100,24 @@
       <button id="btnFrunk">프렁크<br>열기</button>
       <button id="btnCool">시원하게<br>20°C 공조</button>
       <button id="btnWarm">따뜻하게<br>25°C 공조</button>
+      <button id="btnClimateOff">공조<br>끄기</button>
+      <button id="btnDefrost">성에<br>제거</button>
+    </div>
+    <div class="grid">
+      <button id="btnRoutine1">루틴1 지금 실행<span class="routine-summary" id="routine1Summary"></span></button>
+      <button id="btnRoutine2">루틴2 지금 실행<span class="routine-summary" id="routine2Summary"></span></button>
+      <button id="btnRoutineSettings">⚙ 루틴 설정</button>
+      <button id="btnRoutineStop">■ 루틴 끄기·취소</button>
+    </div>
+    <div class="card hidden" id="routineSettings">
+      <h2 style="margin:0 0 6px;font-size:23px">루틴 설정</h2>
+      <p class="muted">루틴마다 시간과 기능을 1개 또는 2개 고를 수 있어요. 본 화면의 루틴 버튼을 누르면 바로 실행됩니다. 아이폰 웹에서는 정해진 시간 자동 실행을 위해 이 화면을 열어 두어야 합니다.</p>
+      <div id="routineEditors"></div>
+      <div class="grid" style="margin-top:18px">
+        <button id="btnRoutineBack">← 이전 화면으로</button>
+        <button id="btnRoutineSave" class="primary">루틴 저장하기</button>
+      </div>
+      <p class="muted">주의: 미러 펴기는 차 잠금이 함께 풀립니다. 성에 제거는 배터리를 많이 쓰니 유리가 녹은 뒤에는 꺼 주세요.</p>
     </div>
     <div class="grid">
       <button id="btnMirrorFold">미러 접기<br>(잠금)</button>
@@ -99,8 +129,10 @@
       <button class="mic" id="btnMic">눌러서<br>말하기</button>
       <p class="muted" style="text-align:center;margin:0">
         “트렁크 열어줘” · “트렁크 닫아줘” · “프렁크 열어줘”<br>
-        “시원하게 해줘” · “따뜻하게 해줘” · “미러 접어줘 / 펴줘”<br>
-        “프리컨디셔닝 켜줘 / 꺼줘”
+        “시원하게 해줘” · “따뜻하게 해줘” · “에어컨 꺼줘”<br>
+        “공조 끄기” · “성에 제거” · “미러 접어줘 / 펴줘”<br>
+        “프리컨디셔닝 켜줘 / 꺼줘”<br>
+        “루틴1” · “루틴2” · “루틴 끄기”
       </p>
     </div>
     <button class="wide" id="btnRefresh">내 차량 찾기 · 배터리 새로고침</button>
@@ -111,6 +143,20 @@
   <div id="msg" role="status"></div>
   <p class="small">개인 아이폰에서만 사용하세요. 로그인 정보는 이 기기 브라우저에만 저장됩니다.<br>
   주차타워처럼 천장이 낮은 곳에서는 트렁크를 열지 마세요.</p>
+  <div class="footer">헤이 주니퍼-무료연결 웹 v1.23<br>
+  전람회장과 벗들 전용 어플 · 광고 없음<br>
+  제작자: 전람회장<br>
+  onlyjm1@gmail.com</div>
+</div>
+
+<div class="modal hidden" id="routineStopModal" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <h2>루틴 끄기·취소</h2>
+    <button id="btnStopClimate">공조·성에 제거 끄기</button>
+    <button id="btnStopLock">공조·성에 제거 끄고 차 잠그기 (미러 접기)</button>
+    <button id="btnStopAuto">자동 실행 모두 끄기 (한 번만·매일)</button>
+    <button id="btnStopClose">취소</button>
+  </div>
 </div>
 
 <script>
@@ -131,7 +177,9 @@ let busy = false;
 function say(text) { $("msg").textContent = text; }
 function setBusy(b) {
   busy = b;
-  document.querySelectorAll("#controls button").forEach((el) => { el.disabled = b; });
+  document.querySelectorAll("#controls button").forEach((el) => {
+    el.disabled = b && el.id !== "btnRoutineStop";
+  });
 }
 function randomState() {
   const a = new Uint8Array(16);
@@ -232,9 +280,11 @@ async function refreshVehicle() {
   const charge = await getJson(
     "/api/1/vehicles/" + vin + "/vehicle_data?endpoints=charge_state", token);
   const cs = charge.data && charge.data.response && charge.data.response.charge_state;
-  if (charge.ok && cs && typeof cs.battery_level === "number") {
-    $("battery").textContent = cs.battery_level + "%";
-    $("batteryBar").style.width = cs.battery_level + "%";
+  const batteryLevel = cs && (typeof cs.usable_battery_level === "number"
+    ? cs.usable_battery_level : cs.battery_level);
+  if (charge.ok && cs && typeof batteryLevel === "number") {
+    $("battery").textContent = batteryLevel + "%";
+    $("batteryBar").style.width = batteryLevel + "%";
     $("carState").textContent = "연결됨";
   } else if (charge.status === 408) {
     $("carState").textContent = "차가 자고 있어요. 버튼을 누르면 깨웁니다.";
@@ -333,6 +383,20 @@ async function climate(temp, label) {
 }
 $("btnCool").addEventListener("click", () => run("시원하게 공조 켜기", () => climate(20, "시원하게")));
 $("btnWarm").addEventListener("click", () => run("따뜻하게 공조 켜기", () => climate(25, "따뜻하게")));
+$("btnClimateOff").addEventListener("click", () => run("공조 끄기", async () => {
+  if (await command("auto_conditioning_stop")) say("공조를 껐어요.");
+}));
+let defrostOn = false;
+async function defrost(on) {
+  if (await command("set_preconditioning_max", { on })) {
+    defrostOn = on;
+    say(on
+      ? "성에 제거를 켰어요. 공조를 최대로 돌려 배터리를 많이 쓰니, 유리가 녹으면 다시 눌러 꺼 주세요."
+      : "성에 제거를 껐어요.");
+  }
+}
+$("btnDefrost").addEventListener("click", () =>
+  run(defrostOn ? "성에 제거 끄기" : "성에 제거 켜기", () => defrost(!defrostOn)));
 $("btnMirrorFold").addEventListener("click", () => run("미러 접기", async () => {
   if (await command("door_lock"))
     say("차를 잠갔어요. 미러 자동 접기가 켜져 있으면 미러도 접힙니다.");
@@ -360,16 +424,304 @@ $("btnLogout").addEventListener("click", () => {
   location.reload();
 });
 
+// 루틴: 설정은 이 아이폰 브라우저에만 저장됩니다.
+// 시간 자동 실행은 이 웹 화면이 열려 있을 때만 동작합니다.
+const ROUTINE_ACTIONS = {
+  none: "없음",
+  temp: "온도 설정",
+  defrost: "성에 제거",
+  mirror: "미러 펴기",
+  flash: "플래시",
+};
+const ROUTINE_MODES = {
+  off: "자동 실행 안 함",
+  once: "한 번만 실행",
+  daily: "매일 실행",
+};
+let busyRoutineId = 0;
+let cancelledRoutineId = 0;
+const routineTimers = {};
+
+function defaultRoutine(id) {
+  return id === 1
+    ? { mode: "off", time: "08:30", action1: "defrost", action2: "temp", temp: 25 }
+    : { mode: "off", time: "18:00", action1: "temp", action2: "none", temp: 25 };
+}
+function loadRoutine(id) {
+  try {
+    const parsed = JSON.parse(store.get("routine" + id) || "null");
+    return { ...defaultRoutine(id), ...(parsed || {}) };
+  } catch {
+    return defaultRoutine(id);
+  }
+}
+function saveRoutine(id, routine) {
+  store.set("routine" + id, JSON.stringify(routine));
+}
+function routineActions(routine) {
+  return [routine.action1, routine.action2].filter((a) => a && a !== "none");
+}
+function routineSummary(routine) {
+  const actions = routineActions(routine).map((a) =>
+    a === "temp" ? `온도 설정 ${routine.temp}°C` : ROUTINE_ACTIONS[a]);
+  return `${routine.time} · ${actions.length ? actions.join(" + ") : "기능 없음"} · ${ROUTINE_MODES[routine.mode]}`;
+}
+function renderRoutines() {
+  [1, 2].forEach((id) => {
+    $("routine" + id + "Summary").textContent = routineSummary(loadRoutine(id));
+  });
+}
+function nextRoutineDate(routine) {
+  const [hour, minute] = routine.time.split(":").map(Number);
+  const next = new Date();
+  next.setHours(hour || 0, minute || 0, 0, 0);
+  if (next <= new Date()) next.setDate(next.getDate() + 1);
+  return next;
+}
+function scheduleRoutine(id) {
+  if (routineTimers[id]) clearTimeout(routineTimers[id]);
+  const routine = loadRoutine(id);
+  if (routine.mode === "off" || !routineActions(routine).length) return;
+  const delay = Math.max(0, nextRoutineDate(routine).getTime() - Date.now());
+  routineTimers[id] = setTimeout(async () => {
+    const current = loadRoutine(id);
+    if (current.mode === "once") {
+      current.mode = "off";
+      saveRoutine(id, current);
+      renderRoutines();
+    }
+    await runRoutine(id, true);
+    if (loadRoutine(id).mode === "daily") scheduleRoutine(id);
+  }, delay);
+}
+function scheduleRoutines() {
+  [1, 2].forEach(scheduleRoutine);
+}
+async function executeRoutineAction(action, routine) {
+  if (action === "temp") {
+    await climate(Number(routine.temp), "루틴 온도 설정");
+    return true;
+  }
+  if (action === "defrost") {
+    await defrost(true);
+    return true;
+  }
+  if (action === "mirror") {
+    if (await command("door_unlock")) {
+      say("차 잠금을 풀었어요. 미러가 펴집니다.");
+      return true;
+    }
+    return false;
+  }
+  if (action === "flash") {
+    if (await command("flash_lights")) {
+      say("플래시를 켰어요.");
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+async function runRoutine(id, scheduled = false) {
+  const routine = loadRoutine(id);
+  const actions = routineActions(routine);
+  if (!actions.length) {
+    say(`루틴${id} 설정이 비어 있어요. 루틴 설정에서 기능을 골라 주세요.`);
+    openRoutineSettings();
+    return;
+  }
+  if (!scheduled && actions.includes("mirror") &&
+      !confirm(`루틴${id}에 미러 펴기가 있어 차 잠금이 풀립니다. 계속할까요?`)) return;
+  if (busy) {
+    say("지금 다른 명령을 보내는 중이에요. 잠시만 기다려 주세요.");
+    return;
+  }
+  busyRoutineId = id;
+  cancelledRoutineId = 0;
+  $("btnRoutineStop").innerHTML = `■ 루틴${id} 취소`;
+  await run(`루틴${id} 실행`, async () => {
+    const done = [];
+    for (const action of actions) {
+      if (cancelledRoutineId === id) break;
+      if (await executeRoutineAction(action, routine)) {
+        done.push(action === "temp"
+          ? `온도 설정 ${routine.temp}°C` : ROUTINE_ACTIONS[action]);
+      }
+      await new Promise((res) => setTimeout(res, 500));
+    }
+    if (cancelledRoutineId === id) {
+      say(`루틴${id}을 취소했어요.` +
+        (done.length ? ` 이미 실행된 기능: ${done.join(" + ")}` : " 아직 실행된 기능은 없어요."));
+    } else if (done.length) {
+      say(`루틴${id} 실행: ${done.join(" + ")}`);
+    }
+  });
+  busyRoutineId = 0;
+  cancelledRoutineId = 0;
+  $("btnRoutineStop").textContent = "■ 루틴 끄기·취소";
+}
+async function stopRoutine(lockCar) {
+  await run("루틴 끄기", async () => {
+    await defrost(false);
+    await new Promise((res) => setTimeout(res, 500));
+    if (await command("auto_conditioning_stop")) say("공조와 성에 제거를 껐어요.");
+    if (lockCar) {
+      await new Promise((res) => setTimeout(res, 500));
+      if (await command("door_lock"))
+        say("공조와 성에 제거를 끄고 차를 잠갔어요. 미러 자동 접기가 켜져 있으면 미러도 접힙니다.");
+    }
+  });
+}
+function closeStopModal() {
+  $("routineStopModal").classList.add("hidden");
+}
+function chooseRoutineStop() {
+  if (busyRoutineId) {
+    cancelledRoutineId = busyRoutineId;
+    say(`루틴${busyRoutineId} 취소를 요청했어요. 지금 보내는 명령이 끝나면 다음 기능은 실행하지 않습니다.`);
+    return;
+  }
+  if (busy) {
+    say("지금 다른 명령을 보내는 중이에요. 잠시만 기다려 주세요.");
+    return;
+  }
+  $("routineStopModal").classList.remove("hidden");
+}
+function actionOptions(selected) {
+  return Object.entries(ROUTINE_ACTIONS).map(([value, label]) =>
+    `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("");
+}
+function modeOptions(selected) {
+  return Object.entries(ROUTINE_MODES).map(([value, label]) =>
+    `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("");
+}
+function buildRoutineEditors() {
+  $("routineEditors").innerHTML = [1, 2].map((id) => {
+    const r = loadRoutine(id);
+    return `<div class="card" style="margin-top:14px">
+      <h3 style="margin:0;font-size:21px">루틴${id}</h3>
+      <label class="field" for="routine${id}Mode">시간 실행 방식</label>
+      <select id="routine${id}Mode">${modeOptions(r.mode)}</select>
+      <label class="field" for="routine${id}Time">실행 시간 (24시간)</label>
+      <input id="routine${id}Time" type="time" value="${r.time}">
+      <label class="field" for="routine${id}Action1">기능 1</label>
+      <select id="routine${id}Action1">${actionOptions(r.action1)}</select>
+      <label class="field" for="routine${id}Action2">기능 2</label>
+      <select id="routine${id}Action2">${actionOptions(r.action2)}</select>
+      <label class="field" for="routine${id}Temp">온도 설정 <span id="routine${id}TempLabel">${r.temp}°C</span></label>
+      <input id="routine${id}Temp" type="range" min="16" max="28" step="1" value="${r.temp}">
+      <p class="muted" id="routine${id}EditSummary"></p>
+    </div>`;
+  }).join("");
+  [1, 2].forEach((id) => {
+    ["Mode", "Time", "Action1", "Action2", "Temp"].forEach((field) => {
+      $("routine" + id + field).addEventListener("input", () => refreshRoutineEditor(id));
+    });
+    refreshRoutineEditor(id);
+  });
+}
+function readRoutineEditor(id) {
+  return {
+    mode: $("routine" + id + "Mode").value,
+    time: $("routine" + id + "Time").value || "08:30",
+    action1: $("routine" + id + "Action1").value,
+    action2: $("routine" + id + "Action2").value,
+    temp: Number($("routine" + id + "Temp").value),
+  };
+}
+function refreshRoutineEditor(id) {
+  const r = readRoutineEditor(id);
+  $("routine" + id + "TempLabel").textContent = r.temp + "°C";
+  $("routine" + id + "EditSummary").textContent = routineSummary(r);
+}
+function openRoutineSettings() {
+  buildRoutineEditors();
+  $("routineSettings").classList.remove("hidden");
+  $("routineSettings").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function closeRoutineSettings() {
+  $("routineSettings").classList.add("hidden");
+  $("btnRoutineSettings").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+$("btnRoutine1").addEventListener("click", () => runRoutine(1));
+$("btnRoutine2").addEventListener("click", () => runRoutine(2));
+$("btnRoutineSettings").addEventListener("click", openRoutineSettings);
+$("btnRoutineBack").addEventListener("click", closeRoutineSettings);
+$("btnRoutineSave").addEventListener("click", () => {
+  const routines = [readRoutineEditor(1), readRoutineEditor(2)];
+  for (let i = 0; i < routines.length; i++) {
+    if (routines[i].mode !== "off" && !routineActions(routines[i]).length) {
+      say(`루틴${i + 1}은 기능을 1개 이상 골라야 자동 실행할 수 있어요.`);
+      return;
+    }
+  }
+  saveRoutine(1, routines[0]);
+  saveRoutine(2, routines[1]);
+  renderRoutines();
+  scheduleRoutines();
+  closeRoutineSettings();
+  say("루틴을 저장했어요. 시간 자동 실행은 이 화면을 열어 두어야 합니다.");
+});
+$("btnRoutineStop").addEventListener("click", chooseRoutineStop);
+$("btnStopClose").addEventListener("click", closeStopModal);
+$("btnStopClimate").addEventListener("click", () => {
+  closeStopModal();
+  stopRoutine(false);
+});
+$("btnStopLock").addEventListener("click", () => {
+  closeStopModal();
+  stopRoutine(true);
+});
+$("btnStopAuto").addEventListener("click", () => {
+  [1, 2].forEach((id) => {
+    const r = loadRoutine(id);
+    r.mode = "off";
+    saveRoutine(id, r);
+  });
+  renderRoutines();
+  scheduleRoutines();
+  closeStopModal();
+  say("루틴1·루틴2 자동 실행을 모두 껐어요.");
+});
+renderRoutines();
+scheduleRoutines();
+
 // 음성: 아이폰 사파리 14.5+에서 webkitSpeechRecognition으로 시도합니다.
 // 홈 화면에 추가한 상태에서는 안 될 수 있어, 실패하면 버튼 조작으로 안내합니다.
 function voiceCommand(text) {
   const t = text.replace(/\s+/g, "");
+  if (t.includes("루틴")) {
+    if (t.includes("설정")) return openRoutineSettings();
+    if (["꺼", "끄", "취소", "중지", "종료", "그만", "멈춰"].some((w) => t.includes(w))) {
+      if (busyRoutineId) return chooseRoutineStop();
+      return stopRoutine(false);
+    }
+    if (t.includes("루틴1") || t.includes("루틴일") || t.includes("루틴하나"))
+      return runRoutine(1);
+    if (t.includes("루틴2") || t.includes("루틴이") || t.includes("루틴둘"))
+      return runRoutine(2);
+    say("루틴1, 루틴2, 루틴 끄기처럼 말씀해 주세요.");
+    return;
+  }
+  if (t.includes("플래시")) {
+    return run("플래시", async () => {
+      if (await command("flash_lights")) say("플래시를 켰어요.");
+    });
+  }
   if (t.includes("트렁크") && (t.includes("닫") || t.includes("닫아"))) return run("트렁크 닫기", () => trunkSet(false));
   if (t.includes("트렁크")) {
     if (!confirm("음성으로 트렁크를 열까요? 주차타워에서는 열지 마세요.")) return;
     return run("트렁크 열기", () => trunkSet(true));
   }
   if (t.includes("프렁크")) return $("btnFrunk").click();
+  if ((t.includes("성에") || t.includes("디프로스트")) &&
+      (t.includes("꺼") || t.includes("끄") || t.includes("중지") || t.includes("종료")))
+    return run("성에 제거 끄기", () => defrost(false));
+  if (t.includes("성에") || t.includes("디프로스트"))
+    return run("성에 제거 켜기", () => defrost(true));
+  if ((t.includes("에어컨") || t.includes("공조") || t.includes("히터")) &&
+      (t.includes("꺼") || t.includes("끄") || t.includes("중지") || t.includes("종료")))
+    return $("btnClimateOff").click();
   if (t.includes("시원")) return $("btnCool").click();
   if (t.includes("따뜻")) return $("btnWarm").click();
   if (t.includes("미러") && t.includes("접")) return $("btnMirrorFold").click();
