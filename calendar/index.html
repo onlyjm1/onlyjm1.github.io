@@ -1114,7 +1114,7 @@ function parseOwnBackup(text) {
   const prevTeam = typeof root.prevTeam === 'number' ? root.prevTeam : null;
   const logo = typeof root.logo === 'number'
     ? Math.min(4, Math.max(1, Math.round(root.logo))) : null;
-  const font = ['default', 'sans', 'serif', 'casual', 'round'].includes(root.font)
+  const font = ['default', 'sans', 'serif', 'casual', 'round', 'pretendard', 'gowun', 'gamja', 'melody', 'dongle'].includes(root.font)
     ? root.font : null;
   return { records, anniversaries, schedules, changeColors, mode, team, prevTeam, logo, font };
 }
@@ -1140,7 +1140,7 @@ function buildBackupJsonText(records, extras) {
     prevTeam: extras && typeof extras.prevTeam === 'number' ? extras.prevTeam : 1,
     logo: extras && typeof extras.logo === 'number'
       ? Math.min(4, Math.max(1, Math.round(extras.logo))) : 1,
-    font: extras && ['default', 'sans', 'serif', 'casual', 'round'].includes(extras.font)
+    font: extras && ['default', 'sans', 'serif', 'casual', 'round', 'pretendard', 'gowun', 'gamja', 'melody', 'dongle'].includes(extras.font)
       ? extras.font : 'default'
   };
   return JSON.stringify(root);
@@ -1428,7 +1428,17 @@ if (typeof module !== 'undefined' && module.exports) {
     { key: 'casual', label: '손글씨', desc: '손으로 쓴 느낌',
       stack: '"Nanum Pen Script","Nanum Brush Script","Apple SD Gothic Neo",cursive' },
     { key: 'round', label: '둥근', desc: '동글동글한 느낌',
-      stack: '"Jua","Nanum Gothic Rounded","Apple SD Gothic Neo",sans-serif' }
+      stack: '"Jua","Nanum Gothic Rounded","Apple SD Gothic Neo",sans-serif' },
+    { key: 'pretendard', label: '프리텐다드', desc: '또렷하고 현대적인 느낌',
+      stack: '"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif' },
+    { key: 'gowun', label: '고운돋움', desc: '부드럽고 단정한 느낌',
+      stack: '"Gowun Dodum","Apple SD Gothic Neo","Malgun Gothic",sans-serif' },
+    { key: 'gamja', label: '감자꽃', desc: '귀여운 손글씨 느낌',
+      stack: '"Gamja Flower","Nanum Pen Script","Apple SD Gothic Neo",cursive' },
+    { key: 'melody', label: '하이멜로디', desc: '가볍고 경쾌한 손글씨',
+      stack: '"Hi Melody","Nanum Pen Script","Apple SD Gothic Neo",cursive' },
+    { key: 'dongle', label: '동글', desc: '크고 동글동글한 느낌',
+      stack: '"Dongle","Jua","Apple SD Gothic Neo",sans-serif' }
   ];
   function applyFont() {
     const opt = FONT_OPTIONS.find((o) => o.key === settings.font) || FONT_OPTIONS[0];
@@ -2479,7 +2489,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v3.8<br>' +
+      '<div class="version">부산지하철교대달력 웹 v3.9<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
