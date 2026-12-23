@@ -306,6 +306,10 @@ body.dark .anniv-info.sched-info{color:#FFB74D}
   .cell.tight .memo-prev{font-size:8.3px}
 }
 
+.dday{float:right;font-weight:800;color:#d81f26;font-size:14px}
+.rec-sub{color:#8a94a6;font-size:12px;font-weight:400}
+.rec-row.imp-row{border:2px solid #d81f26}
+
 </style>
 </head>
 <body>
@@ -339,7 +343,7 @@ body.dark .anniv-info.sched-info{color:#FFB74D}
   <button class="tab" data-action="tab" data-screen="calendar"><span class="ico">📅</span><span class="lbl">달력</span></button>
   <button class="tab" data-action="tab" data-screen="search"><span class="ico">🔍</span><span class="lbl">검색</span></button>
   <button class="tab" data-action="tab" data-screen="alarm"><span class="ico">⏰</span><span class="lbl">알람</span></button>
-  <button class="tab" data-action="tab" data-screen="memo"><span class="ico">📋</span><span class="lbl">일정</span></button>
+  <button class="tab" data-action="tab" data-screen="schedule"><span class="ico">📋</span><span class="lbl">일정</span></button>
   <button class="tab" data-action="tab" data-screen="memo"><span class="ico">📝</span><span class="lbl">메모</span></button>
   <button class="tab" data-action="tab" data-screen="coworker"><span class="ico">🔄</span><span class="lbl">동료근무</span></button>
 </nav>
@@ -703,6 +707,35 @@ function normalizeSchedule(o) {
     sticker: String(o.sticker || ''),
     important: !!o.important
   };
+}
+/* 앞으로 다가오는 일정: 오늘(fromNum)부터 days일치 스케줄·기념일 전개, 날짜순.
+   반환 [{date, dayNum, kind('anniv'|'sched'), title, sticker, important, sub}] */
+function upcomingEvents(annivs, scheds, fromNum, days) {
+  const out = [];
+  const span = days || 365;
+  for (let i = 0; i < span; i++) {
+    const n = fromNum + i;
+    const p = fromDayNum(n);
+    const iso = fmtISO(p.y, p.m, p.d);
+    for (const a of anniversariesOn(annivs || [], n)) {
+      out.push({ date: iso, dayNum: n, kind: 'anniv', title: annivLabel(a) || '기념일',
+        sticker: a.sticker || '', important: false,
+        sub: [annivLunarLabel(a), a.yearly ? '매년' : '이번만'].filter(Boolean).join(' · ') });
+    }
+    for (const sch of schedulesOn(scheds || [], n)) {
+      out.push({ date: iso, dayNum: n, kind: 'sched', title: sch.title,
+        sticker: sch.sticker || '', important: !!sch.important,
+        sub: scheduleRepeatLabel(sch) });
+    }
+  }
+  out.sort((x, y) => x.dayNum - y.dayNum ||
+    (y.important ? 1 : 0) - (x.important ? 1 : 0));
+  return out;
+}
+function ddayLabel(diff) {
+  if (diff <= 0) return '오늘';
+  if (diff === 1) return '내일';
+  return 'D-' + diff;
 }
 function normalizeChangeColors(o) {
   const out = {};
@@ -1282,7 +1315,7 @@ if (typeof module !== 'undefined' && module.exports) {
     STICKERS, ANNIV_TYPES, ANNIV_DEFAULT_STICKER, COLOR_PALETTE,
     annivLabel, annivDateLabel, annivLunarLabel, anniversariesOn,
     normalizeAnniversary, normalizeChangeColors,
-    scheduleRepeatLabel, schedulesOn, normalizeSchedule,
+    scheduleRepeatLabel, schedulesOn, normalizeSchedule, upcomingEvents, ddayLabel,
     parseSqliteTable, parseDiaryData, parseOwnBackup, buildBackupZip, buildBackupJsonText, parseImportZip,
     backupCounts, driveOverwriteRisk, driveConnectDecision, pickLatestDriveFile,
     WEATHER_CITIES, weatherInfo, parseOpenMeteo, nearestCityName
@@ -1548,9 +1581,13 @@ if (typeof module !== 'undefined' && module.exports) {
     switch (screen) {
       case 'calendar': return { title: curY + '년 ' + curM + '월', sub };
       case 'search': return { title: '메모 검색', sub };
+      case 'schedule': {
+        const n = upcomingEvents(anniversaries, schedules, todayNum(), 365).length;
+        return { title: '일정', sub: '오늘부터 1년 · ' + n + '건 · 날짜순' };
+      }
       case 'memo': {
         const n = Object.values(records).filter((r) => (r.memo || '').trim()).length;
-        return { title: '일정 · 메모', sub: '메모 있는 날짜 ' + n + '건 · 최신순' };
+        return { title: '메모', sub: '메모 있는 날짜 ' + n + '건 · 최신순' };
       }
       case 'coworker': return { title: '동료근무', sub: 'A~D조·일근 오늘부터 14일' };
       case 'alarm': return { title: '알람', sub };
@@ -1593,6 +1630,7 @@ if (typeof module !== 'undefined' && module.exports) {
       const keepY = (screen === 'settings' && prevScroll) ? prevScroll.scrollTop : 0;
       if (screen === 'calendar') main.innerHTML = calendarHTML();
       else if (screen === 'search') { main.innerHTML = searchHTML(); bindSearch(); }
+      else if (screen === 'schedule') main.innerHTML = scheduleListHTML();
       else if (screen === 'memo') main.innerHTML = memoListHTML();
       else if (screen === 'coworker') main.innerHTML = coworkerHTML();
       else if (screen === 'alarm') main.innerHTML = alarmHTML();
@@ -1905,6 +1943,30 @@ if (typeof module !== 'undefined' && module.exports) {
       return '<div class="empty-msg">메모가 있는 날짜가 없습니다.<br>달력에서 날짜를 눌러 메모를 적어 보세요.</div>';
     }
     return '<div class="scroll">' + rows.slice(0, listLimit).map(recordRowHTML).join('') +
+      (rows.length > listLimit
+        ? '<button class="more-btn" data-action="more">더 보기 (' + (rows.length - listLimit) + '건 남음)</button>' : '') +
+      '</div>';
+  }
+  function scheduleListHTML() {
+    const today = todayNum();
+    const rows = upcomingEvents(anniversaries, schedules, today, 365);
+    if (!rows.length) {
+      return '<div class="empty-msg">다가오는 일정이 없습니다.<br>' +
+        '설정에서 기념일이나 스케줄을 추가하면<br>여기에 날짜순으로 모아 보여드립니다.</div>';
+    }
+    const rowHTML = (ev) => {
+      const p = fromDayNum(ev.dayNum);
+      const shift = shiftOf(ev.dayNum, settings.team, settings);
+      return '<button class="rec-row' + (ev.important ? ' imp-row' : '') +
+        '" data-action="jump" data-date="' + ev.date + '">' +
+        '<span class="rec-head">' + p.y + '.' + p.m + '.' + p.d + '(' + WD[dowOf(ev.dayNum)] +
+        ') ' + shift + '</span>' +
+        '<span class="dday">' + ddayLabel(ev.dayNum - today) + '</span>' +
+        '<div class="rec-memo' + (ev.important ? ' imp' : '') + '">' +
+        (ev.sticker ? esc(ev.sticker) + ' ' : '') + esc(ev.title) +
+        (ev.sub ? ' <span class="rec-sub">' + esc(ev.sub) + '</span>' : '') + '</div></button>';
+    };
+    return '<div class="scroll">' + rows.slice(0, listLimit).map(rowHTML).join('') +
       (rows.length > listLimit
         ? '<button class="more-btn" data-action="more">더 보기 (' + (rows.length - listLimit) + '건 남음)</button>' : '') +
       '</div>';
@@ -2405,7 +2467,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v3.5<br>' +
+      '<div class="version">부산지하철교대달력 웹 v3.6<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
