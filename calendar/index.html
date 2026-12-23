@@ -1562,16 +1562,6 @@ if (typeof module !== 'undefined' && module.exports) {
     const info = headerInfo();
     $('h-title').textContent = info.title;
     $('h-sub').textContent = info.sub;
-    const fontRow = '<div class="set-label">글꼴</div>' +
-      '<div class="weather-note">기본은 폰 글꼴을 따라갑니다. 아이폰에 없는 글꼴은 비슷한 느낌으로 표시돼요.</div>' +
-      FONT_OPTIONS.map((o) => {
-        const sel = (settings.font || 'default') === o.key;
-        return '<button class="font-btn' + (sel ? ' sel' : '') +
-          '" data-action="font" data-font="' + o.key +
-          '" style="font-family:' + o.stack.replace(/"/g, '&quot;') + '">' +
-          '<span class="font-name">' + (sel ? '✓ ' : '') + o.label + ' · ' + o.desc + '</span>' +
-          '<span class="font-sample">가나다 ABC 123 근무 메모</span></button>';
-      }).join('');
     const general = settings.mode === 'general';
     $('banner-company').classList.toggle('hidden', general);
     $('banner-mascot').classList.toggle('hidden', general);
@@ -1596,18 +1586,31 @@ if (typeof module !== 'undefined' && module.exports) {
     render();
   }
   function render() {
-    renderHeader();
     const main = $('main');
-    const prevScroll = main.querySelector('.scroll');
-    const keepY = (screen === 'settings' && prevScroll) ? prevScroll.scrollTop : 0;
-    if (screen === 'calendar') main.innerHTML = calendarHTML();
-    else if (screen === 'search') { main.innerHTML = searchHTML(); bindSearch(); }
-    else if (screen === 'memo') main.innerHTML = memoListHTML();
-    else if (screen === 'coworker') main.innerHTML = coworkerHTML();
-    else if (screen === 'alarm') main.innerHTML = alarmHTML();
-    else if (screen === 'settings') { main.innerHTML = settingsHTML(); bindWeatherCity(); }
-    ensureWeather();
-    if (keepY) { const sc = main.querySelector('.scroll'); if (sc) sc.scrollTop = keepY; }
+    try {
+      renderHeader();
+      const prevScroll = main.querySelector('.scroll');
+      const keepY = (screen === 'settings' && prevScroll) ? prevScroll.scrollTop : 0;
+      if (screen === 'calendar') main.innerHTML = calendarHTML();
+      else if (screen === 'search') { main.innerHTML = searchHTML(); bindSearch(); }
+      else if (screen === 'memo') main.innerHTML = memoListHTML();
+      else if (screen === 'coworker') main.innerHTML = coworkerHTML();
+      else if (screen === 'alarm') main.innerHTML = alarmHTML();
+      else if (screen === 'settings') { main.innerHTML = settingsHTML(); bindWeatherCity(); }
+      ensureWeather();
+      if (keepY) { const sc = main.querySelector('.scroll'); if (sc) sc.scrollTop = keepY; }
+    } catch (e) {
+      // 화면을 그리는 중 오류가 나도 아무 반응 없는 상태로 두지 않는다.
+      if (window.console && console.error) console.error(e);
+      main.innerHTML = '<div class="scroll"><div class="pad">' +
+        '<div class="card manual"><h3>화면을 여는 중 문제가 생겼어요</h3><p>' +
+        '기록은 그대로 남아 있습니다. 아래 버튼으로 달력으로 돌아가거나, ' +
+        '페이지를 새로고침해 주세요. 계속되면 제작자에게 알려 주세요.</p></div>' +
+        '<button class="set-btn" data-action="tab" data-screen="calendar">' +
+        '<div class="t">달력으로 돌아가기</div></button>' +
+        '</div></div>';
+      toast('화면을 여는 중 문제가 생겼어요');
+    }
   }
 
   /* ---------------- 달력 ---------------- */
@@ -2354,6 +2357,16 @@ if (typeof module !== 'undefined' && module.exports) {
         }).join('') + '</div>' +
         '<div class="weather-note">일반 모드 상단 배너에 선택한 로고가 표시됩니다.</div>'
       : '';
+    const fontRow = '<div class="set-label">글꼴</div>' +
+      '<div class="weather-note">기본은 폰 글꼴을 따라갑니다. 아이폰에 없는 글꼴은 비슷한 느낌으로 표시돼요.</div>' +
+      FONT_OPTIONS.map((o) => {
+        const sel = (settings.font || 'default') === o.key;
+        return '<button class="font-btn' + (sel ? ' sel' : '') +
+          '" data-action="font" data-font="' + o.key +
+          '" style="font-family:' + o.stack.replace(/"/g, '&quot;') + '">' +
+          '<span class="font-name">' + (sel ? '✓ ' : '') + o.label + ' · ' + o.desc + '</span>' +
+          '<span class="font-sample">가나다 ABC 123 근무 메모</span></button>';
+      }).join('');
     return '<div class="scroll"><div class="pad">' + modeRow + logoRow +
       '<div class="set-label">내 조</div>' + teamRow +
       anniversarySectionHTML() + scheduleSectionHTML() + themeRow + fontRow + weatherSectionHTML() + colorSectionHTML() +
@@ -2392,7 +2405,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v3.4<br>' +
+      '<div class="version">부산지하철교대달력 웹 v3.5<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
