@@ -131,8 +131,8 @@ canvas.draw{width:100%;height:320px;background:#fff;border-radius:14px;touch-act
 .importbtn{width:100%;background:var(--navy);color:#fff;font-weight:800;font-size:16px;padding:15px;border-radius:14px;margin-top:14px}
 .playbtn{width:44px;height:44px;flex:none;border-radius:50%;background:var(--navy);color:#fff;font-size:17px}
 canvas.hand{width:100%;height:auto;aspect-ratio:3/4;background:#fff;border:1px solid rgba(51,48,42,.25);border-radius:14px;touch-action:none;display:block}
-.handtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
-.pendot{width:36px;height:36px;border-radius:50%;border:2px solid rgba(255,255,255,.8);box-shadow:0 0 0 1px rgba(0,0,0,.3);padding:0}
+.handtools{display:flex;gap:8px;align-items:center;margin:6px 0 10px}.handtools .toolbtn{flex:1;white-space:nowrap;padding:11px 2px;text-align:center}.handlabel{font-weight:800;color:#33302A;margin:14px 0 2px;font-size:14.5px}.pageinfo{flex:1.3;text-align:center;white-space:nowrap}
+.pendot{flex:1;height:44px;color:#fff;font-weight:900;font-size:18px;border-radius:50%;border:2px solid rgba(255,255,255,.8);box-shadow:0 0 0 1px rgba(0,0,0,.3);padding:0}
 .pendot.on{box-shadow:0 0 0 3px var(--navy)}
 .toolbtn{background:rgba(255,255,255,.65);color:#33302A;border:1px solid rgba(51,48,42,.22);padding:9px 13px;border-radius:22px;font-weight:700;font-size:14.5px}
 .toolbtn.on{background:var(--navy);color:#fff}
@@ -557,9 +557,10 @@ function showTemplatePicker(){
 /* ===== 편집 ===== */
 let draft=null,draftIsNew=false;
 let voiceRec=null,voicePlayer=null,playingVoiceKey=null;
-const HAND_COLORS=["#1D3557","#33302A","#C62828","#2E7D32","#1565C0","#6A1B9A","#EF6C00"];
+const HAND_COLORS=["#33302A","#E53935","#FB8C00","#F9A825","#43A047","#1E88E5","#8E24AA","#EC407A"];
+const HAND_PENS=[["ball","볼펜"],["pencil","연필"],["brush","붓펜"],["highlighter","형광펜"]];
 const HAND_WIDTHS=[5,10,20];
-let handState={page:0,color:HAND_COLORS[0],width:1,eraser:false,undo:[],dirty:false,loading:false,loadToken:0};
+let handState={page:0,color:HAND_COLORS[0],width:1,pen:"ball",eraser:false,undo:[],dirty:false,loading:false,loadToken:0};
 function ddayText(m){if(m.template!==4)return"";const v=m.fields["날짜"]||"";
  const mm=String(v).match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);if(!mm)return"";
  const target=new Date(+mm[1],+mm[2]-1,+mm[3]),today=new Date();today.setHours(0,0,0,0);
@@ -567,7 +568,7 @@ function ddayText(m){if(m.template!==4)return"";const v=m.fields["날짜"]||"";
  return diff===0?"D-day":diff>0?"D-"+diff:"D+"+(-diff)}
 function showEditor(m,isNew){
  stopVoicePlayer();
- handState={page:0,color:HAND_COLORS[0],width:1,eraser:false,undo:[],dirty:false,loading:false,loadToken:0};
+ handState={page:0,color:HAND_COLORS[0],width:1,pen:"ball",eraser:false,undo:[],dirty:false,loading:false,loadToken:0};
  draft=normalizeMemo(JSON.parse(JSON.stringify(memoJson(m))));draftIsNew=isNew;currentMemoId=m.id;
  if(draft.template===1&&!draft.fields.persons)draft.fields=accountDefaultFields();
  renderEditor()}
@@ -955,19 +956,24 @@ function handPages(){if(!Array.isArray(draft.fields._handPages))draft.fields._ha
  return draft.fields._handPages}
 function handHtml(m){
  const pages=Math.max(1,((m.fields||{})._handPages||[]).length);
- return '<canvas class="hand" id="handCanvas" width="900" height="1200"></canvas>'+
-  '<div class="handtools">'+HAND_COLORS.map(c=>
-   '<button class="pendot'+(!handState.eraser&&handState.color===c?" on":"")+
-   '" data-pencolor="'+c+'" style="background:'+c+'" aria-label="펜 색상"></button>').join("")+
-  '<button class="toolbtn'+(handState.eraser?" on":"")+'" id="handEraser">지우개</button></div>'+
-  '<div class="handtools">'+["가는 펜","보통 펜","굵은 펜"].map((n,i)=>
-   '<button class="toolbtn'+(handState.width===i?" on":"")+'" data-penwidth="'+i+'">'+n+"</button>").join("")+
-  '<button class="toolbtn" id="handUndo">되돌리기</button>'+
-  '<button class="toolbtn dangertool" id="handClear">전체 지우기</button></div>'+
-  '<div class="handtools"><button class="toolbtn" id="handPrev">← 이전</button>'+
+ return '<div class="handtools"><button class="toolbtn" id="handPrev">◀ 이전</button>'+
   '<span class="pageinfo" id="handPageInfo">페이지 '+(handState.page+1)+" / "+pages+"</span>"+
-  '<button class="toolbtn" id="handNext">다음 →</button>'+
-  '<button class="toolbtn" id="handAdd">＋ 페이지 추가</button>'+
+  '<button class="toolbtn" id="handNext">다음 ▶</button>'+
+  '<button class="toolbtn" id="handAdd">＋ 페이지</button></div>'+
+  '<canvas class="hand" id="handCanvas" width="900" height="1200"></canvas>'+
+  '<div class="handlabel">펜 종류</div><div class="handtools">'+HAND_PENS.map(([k,n])=>
+   '<button class="toolbtn'+(!handState.eraser&&handState.pen===k?" on":"")+
+   '" data-pentype="'+k+'">'+n+"</button>").join("")+"</div>"+
+  '<div class="handlabel">굵기</div><div class="handtools">'+["가늘게","보통","굵게"].map((n,i)=>
+   '<button class="toolbtn'+(handState.width===i?" on":"")+'" data-penwidth="'+i+'">'+n+"</button>").join("")+"</div>"+
+  '<div class="handlabel">색상</div><div class="handtools">'+HAND_COLORS.map(c=>
+   '<button class="pendot'+(!handState.eraser&&handState.color===c?" on":"")+
+   '" data-pencolor="'+c+'" style="background:'+c+'" aria-label="펜 색상">'+
+   (!handState.eraser&&handState.color===c?"✓":"")+"</button>").join("")+"</div>"+
+  '<div class="handlabel">도구</div><div class="handtools">'+
+  '<button class="toolbtn'+(handState.eraser?" on":"")+'" id="handEraser">지우개</button>'+
+  '<button class="toolbtn" id="handUndo">되돌리기</button></div>'+
+  '<div class="handtools"><button class="toolbtn dangertool" id="handClear">전체 지우기</button>'+
   '<button class="toolbtn dangertool" id="handDelPage">페이지 삭제</button></div>'+
   "<label>한 줄 메모</label>"+
   '<textarea id="edBody" rows="2" placeholder="손글씨에 대한 한 줄 메모">'+esc(m.body)+"</textarea>"}
@@ -1004,8 +1010,11 @@ function loadHandPage(){
 function updateHandTools(){
  const pages=handPages().length;
  handState.page=Math.min(handState.page,Math.max(0,pages-1));
- document.querySelectorAll("[data-pencolor]").forEach(b=>
-  b.classList.toggle("on",!handState.eraser&&handState.color===b.dataset.pencolor));
+ document.querySelectorAll("[data-pencolor]").forEach(b=>{
+  const on=!handState.eraser&&handState.color===b.dataset.pencolor;
+  b.classList.toggle("on",on);b.textContent=on?"✓":""});
+ document.querySelectorAll("[data-pentype]").forEach(b=>
+  b.classList.toggle("on",!handState.eraser&&handState.pen===b.dataset.pentype));
  const er=$("#handEraser");if(er)er.classList.toggle("on",handState.eraser);
  document.querySelectorAll("[data-penwidth]").forEach(b=>
   b.classList.toggle("on",handState.width===+b.dataset.penwidth));
@@ -1020,16 +1029,19 @@ function bindHand(){
  const ctx=c.getContext("2d");
  handState.page=Math.min(handState.page,Math.max(0,handPages().length-1));
  loadHandPage();updateHandTools();
- let drawing=false,last=null;
+ let drawing=false,last=null,lastT=0;
  const pos=e=>{const r=c.getBoundingClientRect();
   return[(e.clientX-r.left)*900/r.width,(e.clientY-r.top)*1200/r.height]};
  const pushUndo=()=>{handState.undo.push(c.toDataURL("image/jpeg",0.85));
   if(handState.undo.length>25)handState.undo.shift()};
  c.addEventListener("pointerdown",e=>{
   if(handState.loading)return;
-  e.preventDefault();pushUndo();drawing=true;last=pos(e);
+  e.preventDefault();pushUndo();drawing=true;last=pos(e);lastT=e.timeStamp;
   try{c.setPointerCapture(e.pointerId)}catch(err){}
-  const w=handState.eraser?44:HAND_WIDTHS[handState.width];
+  const w=handState.eraser?44:HAND_WIDTHS[handState.width]*
+   (handState.pen==="highlighter"?2.6:handState.pen==="pencil"?0.8:1);
+  ctx.globalAlpha=handState.eraser?1:handState.pen==="highlighter"?0.38:
+   handState.pen==="pencil"?0.55:1;
   ctx.fillStyle=handState.eraser?"#fff":handState.color;
   ctx.beginPath();ctx.arc(last[0],last[1],w/2,0,Math.PI*2);ctx.fill();
   handState.dirty=true});
@@ -1037,17 +1049,27 @@ function bindHand(){
   if(!drawing)return;e.preventDefault();
   const p=pos(e);
   ctx.strokeStyle=handState.eraser?"#fff":handState.color;
-  ctx.lineWidth=handState.eraser?44:HAND_WIDTHS[handState.width];
-  ctx.lineCap="round";ctx.lineJoin="round";
+  let w=handState.eraser?44:HAND_WIDTHS[handState.width];
+  ctx.globalAlpha=1;ctx.lineCap="round";
+  if(!handState.eraser&&handState.pen==="highlighter"){w*=2.6;ctx.globalAlpha=0.38;ctx.lineCap="square"}
+  else if(!handState.eraser&&handState.pen==="pencil"){w*=0.8;ctx.globalAlpha=0.55}
+  else if(!handState.eraser&&handState.pen==="brush"){
+   const dist=Math.hypot(p[0]-last[0],p[1]-last[1]);
+   const dt=Math.max(1,e.timeStamp-lastT);
+   w*=Math.min(1.7,Math.max(0.25,1.7-(dist/dt)*0.55))}
+  ctx.lineWidth=w;ctx.lineJoin="round";
   ctx.beginPath();ctx.moveTo(last[0],last[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();
-  last=p;handState.dirty=true});
- const endDraw=()=>{drawing=false};
+  ctx.globalAlpha=1;
+  last=p;lastT=e.timeStamp;handState.dirty=true});
+ const endDraw=()=>{drawing=false;ctx.globalAlpha=1};
  c.addEventListener("pointerup",endDraw);
  c.addEventListener("pointercancel",endDraw);
  document.querySelectorAll("[data-pencolor]").forEach(b=>b.onclick=()=>{
   handState.color=b.dataset.pencolor;handState.eraser=false;updateHandTools()});
  document.querySelectorAll("[data-penwidth]").forEach(b=>b.onclick=()=>{
-  handState.width=+b.dataset.penwidth;updateHandTools()});
+  handState.width=+b.dataset.penwidth;handState.eraser=false;updateHandTools()});
+ document.querySelectorAll("[data-pentype]").forEach(b=>b.onclick=()=>{
+  handState.pen=b.dataset.pentype;handState.eraser=false;updateHandTools()});
  $("#handEraser").onclick=()=>{handState.eraser=!handState.eraser;updateHandTools()};
  $("#handUndo").onclick=()=>{
   if(handState.loading)return;
@@ -1150,7 +1172,7 @@ function drawPad(){
  const c=$("#drawCanvas"),ctx=c.getContext("2d");
  ctx.fillStyle="#fff";ctx.fillRect(0,0,640,640);
  ctx.strokeStyle="#33302A";ctx.lineWidth=5;ctx.lineCap="round";
- let drawing=false,last=null;
+ let drawing=false,last=null,lastT=0;
  const pos=e=>{const r=c.getBoundingClientRect();
   return[(e.clientX-r.left)*640/r.width,(e.clientY-r.top)*640/r.height]};
  c.addEventListener("pointerdown",e=>{drawing=true;last=pos(e);c.setPointerCapture(e.pointerId)});
