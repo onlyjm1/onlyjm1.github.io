@@ -158,6 +158,8 @@ table.cowork tr.today td{background:var(--today-bg)}
 .set-btn .d{font-size:12px;color:var(--sub2);margin-top:3px;line-height:1.45}
 .card{border-radius:12px;padding:12px 14px;margin-bottom:10px}
 .card.manual{background:var(--manual-bg);border:1px solid var(--manual-line)}
+.manual-title{font-size:16px;font-weight:800;color:var(--deep-text)}
+.card.manual p{margin-top:6px}
 .card.cycle{background:var(--cycle-bg);border:1px solid var(--cycle-line)}
 .card h3{margin:0 0 6px;font-size:16px;color:var(--deep-text)}
 .card p{margin:0;font-size:13px;line-height:1.55;color:var(--ink3);white-space:pre-wrap}
@@ -1351,6 +1353,8 @@ if (typeof module !== 'undefined' && module.exports) {
   let colorSectionOpen = false; // 근무변경 글자 색상 접힘/펼침 (기본 접힘)
   let annivSectionOpen = false; // 기념일 접힘/펼침 (기본 접힘)
   let schedSectionOpen = false; // 스케줄 접힘/펼침 (기본 접힘)
+  let fontSectionOpen = false; // 글꼴 접힘/펼침 (기본 접힘)
+  let manualSectionOpen = false; // 백업/복원 안내 접힘/펼침 (기본 접힘)
   let screen = 'calendar';
   let curY, curM;
   let searchQuery = '';
@@ -1628,6 +1632,7 @@ if (typeof module !== 'undefined' && module.exports) {
   function go(next) {
     if (next === 'settings' && screen !== 'settings') {
       colorSectionOpen = false; annivSectionOpen = false; schedSectionOpen = false;
+      fontSectionOpen = false; manualSectionOpen = false;
     }
     screen = next;
     listLimit = 200;
@@ -2441,7 +2446,13 @@ if (typeof module !== 'undefined' && module.exports) {
         }).join('') + '</div>' +
         '<div class="weather-note">일반 모드 상단 배너에 선택한 로고가 표시됩니다.</div>'
       : '';
-    const fontRow = '<div class="set-label">글꼴</div>' +
+    const curFont = FONT_OPTIONS.find((o) => o.key === (settings.font || 'default')) ||
+      FONT_OPTIONS[0];
+    const fontHead = '<button class="color-toggle" data-action="font-toggle" aria-expanded="' +
+      fontSectionOpen + '"><span class="set-label" style="margin:0">글꼴' +
+      '<span class="set-count">' + curFont.label + '</span></span>' +
+      '<span class="color-toggle-arrow">' + (fontSectionOpen ? '▾' : '▸') + '</span></button>';
+    const fontRow = fontHead + (!fontSectionOpen ? '' :
       '<div class="weather-note">기본은 폰 글꼴을 따라갑니다. 아이폰에 없는 글꼴은 비슷한 느낌으로 표시돼요.</div>' +
       FONT_OPTIONS.map((o) => {
         const sel = (settings.font || 'default') === o.key;
@@ -2450,7 +2461,7 @@ if (typeof module !== 'undefined' && module.exports) {
           '" style="font-family:' + o.stack.replace(/"/g, '&quot;') + '">' +
           '<span class="font-name">' + (sel ? '✓ ' : '') + o.label + ' · ' + o.desc + '</span>' +
           '<span class="font-sample">가나다 ABC 123 근무 메모</span></button>';
-      }).join('');
+      }).join(''));
     return '<div class="scroll"><div class="pad">' + modeRow + logoRow +
       '<div class="set-label">내 조</div>' + teamRow +
       anniversarySectionHTML() + scheduleSectionHTML() + themeRow + fontRow + weatherSectionHTML() + colorSectionHTML() +
@@ -2460,7 +2471,11 @@ if (typeof module !== 'undefined' && module.exports) {
       '<button class="set-btn" data-action="backup"><div class="t">백업하기</div>' +
       '<div class="d">부산지하철교대달력-백업.zip 파일로 저장합니다. 파일 앱의 다운로드 폴더에서 찾을 수 있습니다.</div></button>' +
       driveSectionHTML() +
-      '<div class="card manual"><h3>백업 / 복원 안내</h3><p>' +
+      '<div class="card manual"><button class="color-toggle" data-action="manual-toggle" ' +
+      'aria-expanded="' + manualSectionOpen + '" style="padding:0">' +
+      '<span class="manual-title">백업 / 복원 안내</span>' +
+      '<span class="color-toggle-arrow">' + (manualSectionOpen ? '▾' : '▸') +
+      '</span></button>' + (!manualSectionOpen ? '' : '<p>' +
       '복원: 위 [기존 기록 가져오기]를 눌러 a_shiftworker.zip(나는교대자다 백업) 또는 ' +
       '부산지하철교대달력-백업.zip을 선택하면 자동으로 복원됩니다.\n\n' +
       '백업: 위 [백업하기]를 누르면 부산지하철교대달력-백업.zip 파일이 저장됩니다. ' +
@@ -2472,9 +2487,11 @@ if (typeof module !== 'undefined' && module.exports) {
       '아이폰 웹은 앱을 열 때 주기가 지났으면 그때 백업합니다. ' +
       '백업 파일은 드라이브 앱에서 보이지 않는 숨은 폴더에 저장돼요. ' +
       '되찾을 때는 여기서 [드라이브 복원]을 누르세요.\n\n' +
+      '삼성·구글캘린더 연동: 아이폰 웹은 폰 달력에 접근할 수 없어, 삼성캘린더·' +
+      '구글캘린더 일정 함께 보기는 안드로이드 앱에서만 됩니다.\n\n' +
       '주의: 복원하면 같은 날짜의 기록은 파일 내용으로 바뀝니다. ' +
       '기록은 이 브라우저에만 저장되므로, 브라우저 데이터를 지우기 전에 꼭 백업해 두세요.' +
-      '</p></div>' +
+      '</p>') + '</div>' +
       '<button class="set-btn" data-action="alarm-info"><div class="t">근무 알람 설정</div>' +
       '<div class="d">웹 버전 알람 안내와 다음 근무 시작 시간</div></button>' +
       (settings.team === DAY_TEAM
@@ -2489,7 +2506,7 @@ if (typeof module !== 'undefined' && module.exports) {
           (start8 ? '시행일 바꾸기' : '시행일 적용') + '</button>' +
           (start8 ? '<button class="btn danger" data-action="cycle-clear">8주기 해제</button>' : '') +
           '</div></div>') +
-      '<div class="version">부산지하철교대달력 웹 v3.9<br>' +
+      '<div class="version">부산지하철교대달력 웹 v4.0<br>' +
       (general ? '나만의 달력' : '부산교통공사 4조2교대·일근 전용') +
       ' · 광고 없음 · 기록은 이 기기에만 저장됩니다<br>' +
       '제작자 : 전람회장<br>onlyjm1@gmail.com</div>' +
@@ -3156,6 +3173,8 @@ if (typeof module !== 'undefined' && module.exports) {
       case 'color-toggle': colorSectionOpen = !colorSectionOpen; render(); break;
       case 'anniv-toggle': annivSectionOpen = !annivSectionOpen; render(); break;
       case 'sched-toggle': schedSectionOpen = !schedSectionOpen; render(); break;
+      case 'font-toggle': fontSectionOpen = !fontSectionOpen; render(); break;
+      case 'manual-toggle': manualSectionOpen = !manualSectionOpen; render(); break;
       case 'color-edit': openColorPicker(el.dataset.change); break;
       case 'color-pick':
         settings.changeColors[colorTarget] = el.dataset.color;
