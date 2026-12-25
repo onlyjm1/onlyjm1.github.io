@@ -444,7 +444,7 @@ nav.tabbar button.on{background:linear-gradient(180deg,var(--yellow),var(--yello
 
 <footer class="app">
   제작자: 전람회장 / onlyjm1@gmail.com<br>
-  손안의 스캔팩스 웹 v1.0
+  손안의 스캔팩스 웹 v1.1
 </footer>
 </div>
 
@@ -557,13 +557,13 @@ nav.tabbar button.on{background:linear-gradient(180deg,var(--yellow),var(--yello
 <script>
 "use strict";
 /* ============================================================
-   손안의 스캔팩스 아이폰 웹 v1.0
+   손안의 스캔팩스 아이폰 웹 v1.1
    구글 드라이브 동기화를 켜려면 아래 WEB_CLIENT_ID 에
    구글 클라우드에서 발급받은 웹용 클라이언트 아이디를 넣어 주세요.
    (승인된 자바스크립트 원본에 https://onlyjm1.github.io 등록 필요)
    비어 있으면 동기화는 "연결 준비 중"으로 표시되고 나머지는 모두 동작합니다.
    ============================================================ */
-const WEB_CLIENT_ID = "";
+const WEB_CLIENT_ID = "945975052860-hb5q168v02qmrrs5tfm45ceph4hd04rs.apps.googleusercontent.com";
 const AI_PROMPT = "첨부한 사진으로 증명사진을 만들어 줘.\n\n두 가지 스타일로 각각 만들어 줘.\n1. 정장을 입은 모습\n2. 트렌디한 캐주얼 복장\n\n인물의 얼굴, 정체성, 표정, 헤어스타일은 절대로 바꾸지 말고, 피부톤과 질감만 자연스럽게 보정해 줘. 배경은 흰색 단색으로 하고, 정면을 바라보는 증명사진 구도로 만들어 줘.\n\n증명사진(3.5×4.5cm)과 여권사진(3.5×4.5cm)은 같은 규격이니, A4 한 장에 6장씩 배치한 출력용 파일을 JPG로 만들어 줘. 정장 버전 A4 1장, 캐주얼 버전 A4 1장, 총 2장을 만들어 줘. 사진 사이에는 자르기 편하게 여백을 두고, 고해상도로 만들어 줘.";
 const A4 = { w: 595.28, h: 841.89 };
 const MM = 72 / 25.4;
@@ -1769,6 +1769,12 @@ $("backupImportBtn").addEventListener("click", () => pickFile("fileBackup", asyn
 
 /* ---------- 구글 드라이브 동기화 ---------- */
 let driveToken = null, driveTokenClient = null;
+const DRIVE_SYNC_KEY = "scanfax_drive_last_sync";
+function driveLastSyncText() {
+  const t = Number(localStorage.getItem(DRIVE_SYNC_KEY) || 0);
+  return t ? " 마지막 동기화: " + fmtDate(t) + "." : "";
+}
+function markDriveSynced() { try { localStorage.setItem(DRIVE_SYNC_KEY, String(Date.now())); } catch (e) {} }
 function renderDrive() {
   const el = $("driveArea");
   if (!WEB_CLIENT_ID) {
@@ -1785,7 +1791,7 @@ function renderDrive() {
     '<div class="btnrow">' +
     '<button class="btn" id="driveUpBtn"' + (driveToken ? "" : " disabled") + ">지금 동기화 (올리기)</button>" +
     '<button class="btn" id="driveDownBtn"' + (driveToken ? "" : " disabled") + ">드라이브에서 되돌리기</button></div>" +
-    '<div class="note" id="driveStatus">' + (driveToken ? "연결됐어요. 올리기·되돌리기를 쓸 수 있습니다." : "연결하면 올리기와 되돌리기를 쓸 수 있어요.") + "</div>";
+    '<div class="note" id="driveStatus">' + (driveToken ? "연결됐어요. 올리기·되돌리기를 쓸 수 있습니다." : "연결하면 올리기와 되돌리기를 쓸 수 있어요.") + driveLastSyncText() + "</div>";
   $("driveConnectBtn").addEventListener("click", driveConnect);
   const up = $("driveUpBtn"), down = $("driveDownBtn");
   if (up) up.addEventListener("click", driveUpload);
@@ -1843,6 +1849,14 @@ async function driveUpload() {
     const text = await buildBackupText();
     const existing = await findDriveBackup();
     if (existing) {
+      const last = Number(localStorage.getItem(DRIVE_SYNC_KEY) || 0);
+      const remote = Date.parse(existing.modifiedTime || "") || 0;
+      if (remote > last + 60000) {
+        const ok = await askConfirm("드라이브 백업이 더 새로워요",
+          "다른 기기에서 올린 백업이 이 기기의 마지막 동기화보다 새롭습니다. 지금 올리면 그 백업을 이 기기 내용으로 덮어씁니다.",
+          "네, 덮어쓸게요");
+        if (!ok) { toast("올리기를 멈췄어요. 필요하면 먼저 드라이브에서 되돌리기를 해 주세요."); return; }
+      }
       await driveFetch("https://www.googleapis.com/upload/drive/v3/files/" + existing.id + "?uploadType=media", {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: text
       });
@@ -1857,7 +1871,7 @@ async function driveUpload() {
         method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + boundary }, body
       });
     }
-    toast("동기화했어요. 백업 파일이 내 구글 드라이브에 보관됐습니다.");
+    markDriveSynced(); renderDrive(); toast("동기화했어요. 백업 파일이 내 구글 드라이브에 보관됐습니다.");
   } catch (e) { toast(e.message || "올리지 못했어요."); }
 }
 async function driveDownload() {
@@ -1871,6 +1885,7 @@ async function driveDownload() {
     const resp = await driveFetch("https://www.googleapis.com/drive/v3/files/" + existing.id + "?alt=media");
     const text = await resp.text();
     const done = await applyBackupText(text);
+    markDriveSynced(); renderDrive();
     toast("되돌렸어요. 기록 " + done.records + "건, 명함 " + done.cards + "건을 불러왔습니다.");
   } catch (e) { toast(e.message || "되돌리지 못했어요."); }
 }
