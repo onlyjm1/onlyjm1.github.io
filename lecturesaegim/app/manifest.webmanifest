@@ -1,0 +1,9 @@
+{
+  "name": "강의새김",
+  "short_name": "강의새김",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#121a33",
+  "theme_color": "#121a33",
+  "icons": [{"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]
+}
