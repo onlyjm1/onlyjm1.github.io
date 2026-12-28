@@ -1,9 +1,9 @@
-/* 열람회장 아이폰 웹 v1.0 — OPEN · SIGN · SEND
+/* 열람회장 아이폰 웹 v1.1 — OPEN · SIGN · SEND
    카톡으로 받은 문서, 열고 쓰고 서명해서 바로 보내기.
    모든 문서 처리는 기기 안에서 하고 서버로 보내지 않는다. */
 (function () {
   'use strict';
-  var VERSION = '웹 v1.0';
+  var VERSION = '웹 v1.1';
   var P = window.YeolramParsers;
   var esc = P.esc;
   var app = document.getElementById('app');
@@ -302,7 +302,7 @@
   }
   function driveUploadDoc(d) {
     if (!window.YeolramDrive.ready()) {
-      toast('구글드라이브는 웹용 등록이 끝나면 켜집니다 (설정 설명 참고)');
+      toast('구글드라이브 연결을 사용할 수 없어요 (설정 설명 참고)');
       return;
     }
     toast('구글드라이브에 보관하는 중…');
@@ -485,15 +485,19 @@
       '<div class="subtitle">즐겨찾기와 구글드라이브 보관</div>' +
       '<div class="card"><h3>☁️ 구글드라이브 보관</h3>' +
       (driveReady
-        ? '<p>연결하면 저장한 문서가 본인 드라이브 <b>「열람회장문서창고」</b> 폴더에 ' +
-          '자동으로 보관됩니다. 앱은 자기가 만든 폴더만 볼 수 있어요.</p>' +
-          '<div class="switchRow"><div class="grow"><b>저장할 때 자동 보관</b></div>' +
+        ? '<p><b>구글 계정 연결하기</b>를 누르고 본인 구글 계정을 골라 허용하면 연결됩니다. ' +
+          '처음 연결하면 본인 드라이브에 <b>「열람회장문서창고」</b> 폴더가 생기고, ' +
+          '저장한 문서가 그 폴더에 보관됩니다.</p>' +
+          '<p>이 앱은 <b>자기가 만든 파일과 폴더만</b> 볼 수 있어요. ' +
+          '드라이브에 있는 다른 파일은 볼 수 없습니다.</p>' +
+          '<div class="switchRow"><div class="grow"><b>저장할 때 자동 보관</b>' +
+          '<p>켜 두면 작성·묶기·스캔한 문서를 저장할 때 드라이브에도 함께 보관합니다.</p></div>' +
           '<div class="switch ' + (settings.driveAuto ? 'on' : '') + '" id="driveAutoSw"></div></div>' +
           '<button class="btn primary" id="driveConnect">구글 계정 연결하기</button>' +
-          '<button class="btn plain" id="driveList">드라이브 보관 목록 보기</button>'
-        : '<p>아이폰 웹에서는 <b>웹용 등록이 끝나면</b> 구글드라이브 보관이 켜집니다. ' +
-          '지금은 준비 중이에요. 자세한 내용은 설정의 기능 설명을 봐 주세요.</p>' +
-          '<p>그동안은 작성한 PDF를 <b>공유 버튼</b>으로 파일 앱이나 카톡에 저장해 두시면 됩니다.</p>') +
+          '<button class="btn plain" id="driveList">드라이브 보관 목록 보기</button>' +
+          '<button class="btn plain" id="driveDisconnect">구글 계정 연결 해제</button>'
+        : '<p>지금은 구글드라이브 연결을 사용할 수 없어요. ' +
+          '작성한 PDF를 <b>공유 버튼</b>으로 파일 앱이나 카톡에 저장해 두시면 됩니다.</p>') +
       '</div>' +
       '<div class="secTitle">⭐ 즐겨찾기</div><div id="favList"></div>' +
       '<div class="card"><h3>이 기기에 보관되는 문서</h3>' +
@@ -510,14 +514,16 @@
       bindDocRows(docs);
     });
     if (driveReady) {
+      window.YeolramDrive.preload();
       app.querySelector('#driveAutoSw').onclick = function () {
         settings.driveAuto = !settings.driveAuto;
         lsSet('driveAuto', settings.driveAuto);
         renderVault();
       };
       app.querySelector('#driveConnect').onclick = function () {
+        toast('구글 계정 연결 창을 여는 중…');
         window.YeolramDrive.connect().then(function () {
-          toast('구글 계정이 연결됐어요');
+          toast('구글 계정이 연결됐어요. 「열람회장문서창고」 폴더를 준비했습니다');
         }).catch(function (e) { toast(e.message || '연결에 실패했어요'); });
       };
       app.querySelector('#driveList').onclick = function () {
@@ -539,6 +545,10 @@
             };
           });
         }).catch(function (e) { toast(e.message || '목록을 불러오지 못했어요'); });
+      };
+      app.querySelector('#driveDisconnect').onclick = function () {
+        window.YeolramDrive.disconnect();
+        toast('구글 계정 연결을 해제했어요. 드라이브에 보관된 문서는 그대로입니다');
       };
     }
   }
@@ -564,8 +574,13 @@
       '<div class="switch ' + (settings.penOnly ? 'on' : '') + '" id="penSw"></div></div></div>' +
       '<div class="card"><h3>구글드라이브 보관</h3>' +
       (window.YeolramDrive.ready()
-        ? '<p>보관함 탭에서 구글 계정을 연결할 수 있습니다.</p>'
-        : '<p>웹용 등록이 끝나면 켜집니다. 지금은 준비 중이에요. 아래 기능 설명에 자세히 적어 두었습니다.</p>') +
+        ? '<p>아래 버튼을 누르고 본인 구글 계정을 골라 허용하면 연결됩니다. ' +
+          '저장한 문서는 본인 드라이브 <b>「열람회장문서창고」</b> 폴더에 보관되고, ' +
+          '이 앱은 자기가 만든 파일과 폴더만 볼 수 있어요. ' +
+          '자동 보관 켜기·끄기와 보관 목록은 보관함 탭에서 볼 수 있습니다.</p>' +
+          '<button class="btn primary" id="driveConnectSet">구글 계정 연결하기</button>' +
+          '<button class="btn plain" id="driveDisconnectSet">구글 계정 연결 해제</button>'
+        : '<p>지금은 구글드라이브 연결을 사용할 수 없어요.</p>') +
       '</div>' +
       '<button class="btn plain" id="helpBtn">📖 기능 설명 보기</button>' +
       '<button class="btn plain" id="homeAddBtn">📱 홈 화면에 추가하는 법</button>' +
@@ -593,6 +608,19 @@
       lsSet('penOnly', settings.penOnly);
       renderSettings();
     };
+    if (window.YeolramDrive.ready()) {
+      window.YeolramDrive.preload();
+      app.querySelector('#driveConnectSet').onclick = function () {
+        toast('구글 계정 연결 창을 여는 중…');
+        window.YeolramDrive.connect().then(function () {
+          toast('구글 계정이 연결됐어요. 「열람회장문서창고」 폴더를 준비했습니다');
+        }).catch(function (e) { toast(e.message || '연결에 실패했어요'); });
+      };
+      app.querySelector('#driveDisconnectSet').onclick = function () {
+        window.YeolramDrive.disconnect();
+        toast('구글 계정 연결을 해제했어요. 드라이브에 보관된 문서는 그대로입니다');
+      };
+    }
     app.querySelector('#helpBtn').onclick = renderHelp;
     app.querySelector('#homeAddBtn').onclick = function () {
       var m = openModal('<h2>홈 화면에 추가하기</h2>' +
@@ -666,20 +694,24 @@
       '<p><b>· 잠금 문서함(지문 잠금)이 없습니다.</b> 중요한 문서는 파일 앱에 저장해 두고, ' +
       '아이폰 자체 잠금을 이용해 주세요.</p>' +
       '<p><b>· PC 연결이 없습니다.</b> 컴퓨터와 문서를 주고받을 때는 카톡이나 메일로 보내거나, ' +
-      '구글드라이브 보관이 켜진 뒤 드라이브를 거치면 됩니다.</p>' +
+      '구글드라이브에 보관해 두면 드라이브를 거쳐 컴퓨터에서 받을 수도 있습니다.</p>' +
       '<p><b>· 저장 폴더가 다릅니다.</b> 안드로이드처럼 다운로드 폴더에 자동으로 쌓이지 않고, ' +
       '저장할 때마다 공유 화면에서 보낼 곳(카톡·파일 앱 등)을 직접 고릅니다.</p>' +
 
       '<h3>구글드라이브 보관</h3>' +
       (window.YeolramDrive.ready()
-        ? '<p>보관함 탭에서 구글 계정을 연결하면, 저장한 문서가 본인 드라이브 ' +
-          '<b>「열람회장문서창고」</b> 폴더에 자동으로 보관됩니다. 앱은 자기가 만든 폴더만 볼 수 있고, ' +
-          '다른 드라이브 파일은 볼 수 없습니다. 연결은 언제든 해제할 수 있어요.</p>'
-        : '<p>지금은 <b>준비 중</b>입니다. 안드로이드 앱은 이미 구글드라이브 보관이 되지만, ' +
-          '아이폰 웹은 웹용 등록을 한 번 더 해야 켜집니다. 등록이 끝나면 이 자리에 ' +
-          '연결 버튼이 생기고, 저장한 문서가 본인 드라이브 <b>「열람회장문서창고」</b> 폴더에 ' +
-          '자동으로 보관됩니다. 앱은 자기가 만든 폴더만 볼 수 있어요.</p>' +
-          '<p>그동안은 작성한 PDF를 공유 버튼으로 파일 앱이나 카톡에 저장해 두시면 됩니다.</p>') +
+        ? '<p><b>설정</b>이나 <b>보관함</b> 탭에서 <b>구글 계정 연결하기</b>를 누르고, ' +
+          '본인 구글 계정을 골라 허용하면 연결됩니다. 처음 연결하면 본인 드라이브에 ' +
+          '<b>「열람회장문서창고」</b> 폴더가 생깁니다.</p>' +
+          '<p>연결한 뒤에는 작성·묶기·스캔한 문서를 저장할 때 그 폴더에도 함께 보관됩니다 ' +
+          '(보관함 탭에서 자동 보관을 끌 수 있어요). 문서 목록에서 <b>구글드라이브에 보관</b>을 ' +
+          '눌러 한 개씩 보관할 수도 있고, 보관함 탭 <b>드라이브 보관 목록 보기</b>에서 ' +
+          '보관된 문서를 다시 열어 볼 수 있습니다.</p>' +
+          '<p>이 앱은 <b>자기가 만든 파일과 폴더만</b> 볼 수 있고, 드라이브에 있는 다른 파일은 ' +
+          '볼 수 없습니다. 연결은 설정이나 보관함 탭에서 언제든 해제할 수 있으며, ' +
+          '해제해도 드라이브에 보관된 문서는 지워지지 않습니다.</p>'
+        : '<p>지금은 구글드라이브 연결을 사용할 수 없어요. 작성한 PDF를 공유 버튼으로 ' +
+          '파일 앱이나 카톡에 저장해 두시면 됩니다.</p>') +
 
       '<h3>안전하게 쓰는 법</h3>' +
       '<p>문서는 이 기기 안에서만 처리됩니다. 구글드라이브 보관을 켠 경우에만 ' +

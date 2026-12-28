@@ -1,12 +1,11 @@
-/* 열람회장 웹 구글드라이브 연동.
+/* 열람회장 웹 구글드라이브 연동 (웹 v1.1부터 켜짐).
    drive.file 권한으로 본인 드라이브의 「열람회장문서창고」 폴더만 쓴다.
-   웹용 OAuth 클라이언트 ID가 아직 없어 지금은 '준비 중' 안내만 뜬다.
-   사용자가 Google Cloud Console(yeolram 프로젝트)에서 웹 애플리케이션 클라이언트를
-   만들고 클라이언트 ID만 알려 주면 아래 WEB_CLIENT_ID에 넣어 다시 배포한다.
-   (승인된 자바스크립트 원본: https://onlyjm1.github.io / 비밀 값은 필요 없음) */
+   웹 애플리케이션 OAuth 클라이언트 등록 완료(yeolram 프로젝트,
+   승인된 자바스크립트 원본: https://onlyjm1.github.io).
+   클라이언트 ID는 비밀 값이 아니다. 보안 비밀번호는 웹에서 쓰지 않는다. */
 (function (global) {
   'use strict';
-  var WEB_CLIENT_ID = ''; /* ← 웹용 클라이언트 ID를 여기에 넣으면 켜진다 */
+  var WEB_CLIENT_ID = '676313385945-54iuj31l1ff7ppj8dmd51br6rrq2hau0.apps.googleusercontent.com';
   var SCOPE = 'https://www.googleapis.com/auth/drive.file';
   var FOLDER = '열람회장문서창고';
   var tokenClient = null, accessToken = null, tokenExpiry = 0;
@@ -24,7 +23,7 @@
     });
   }
   function getToken(interactive) {
-    if (!ready()) return Promise.reject(new Error('준비 중'));
+    if (!ready()) return Promise.reject(new Error('구글드라이브 연결을 사용할 수 없어요'));
     if (accessToken && Date.now() < tokenExpiry - 60000)
       return Promise.resolve(accessToken);
     return loadGis().then(function () {
@@ -101,10 +100,13 @@
     });
   }
   function list() {
-    return ensureFolder(FOLDER).then(function (rootId) {
-      var q = "'" + rootId + "' in parents and trashed=false";
+    /* 창고 폴더를 먼저 보장한 뒤, 분류 폴더(메모본·묶은PDF·스캔) 안 파일까지
+       함께 보여 준다. drive.file 권한이라 이 앱이 만든 파일만 조회된다. */
+    return ensureFolder(FOLDER).then(function () {
+      var q = "trashed=false and mimeType!='application/vnd.google-apps.folder'";
       return api('/drive/v3/files?q=' + encodeURIComponent(q) +
-        '&fields=files(id,name,mimeType,modifiedTime,size)&orderBy=modifiedTime desc&pageSize=100')
+        '&fields=files(id,name,mimeType,modifiedTime,size,parents)' +
+        '&orderBy=modifiedTime desc&pageSize=100')
         .then(function (r) { return r.json(); })
         .then(function (j) { return j.files || []; });
     });
@@ -114,10 +116,11 @@
       .then(function (r) { return r.arrayBuffer(); });
   }
   function disconnect() {
+    var tok = accessToken;
     accessToken = null; tokenExpiry = 0; folderCache = {};
     try { localStorage.removeItem('yr.driveConnected'); } catch (e) {}
-    if (global.google && google.accounts && google.accounts.oauth2 && accessToken)
-      google.accounts.oauth2.revoke(accessToken, function () {});
+    if (tok && global.google && google.accounts && google.accounts.oauth2)
+      google.accounts.oauth2.revoke(tok, function () {});
   }
   function wasConnected() {
     try { return localStorage.getItem('yr.driveConnected') === '1'; } catch (e) { return false; }
@@ -125,7 +128,12 @@
 
   global.YeolramDrive = {
     ready: ready, FOLDER: FOLDER,
-    connect: function () { return getToken(true); },
+    preload: function () { if (ready()) loadGis().catch(function () {}); },
+    connect: function () {
+      return getToken(true).then(function (tok) {
+        return ensureFolder(FOLDER).then(function () { return tok; });
+      });
+    },
     upload: upload, list: list, download: download,
     disconnect: disconnect, wasConnected: wasConnected
   };

@@ -1,5 +1,5 @@
 /* 열람회장 웹 오프라인 캐시 — 한 번 열어 두면 인터넷 없이도 대부분 동작 */
-var CACHE = 'yeolram-web-v1';
+var CACHE = 'yeolram-web-v1.1';
 var CORE = [
   './', './index.html', './style.css', './app.js', './parsers.js', './drive.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
