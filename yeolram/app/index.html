@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>열람회장 — 열고 쓰고 서명하는 문서앱</title>
+<meta name="description" content="카톡으로 받은 문서, 열고 쓰고 서명해서 바로 보내기">
+<meta name="theme-color" content="#16263f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon-64.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="열람회장">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="A">
+<div id="app"></div>
+<input type="file" id="fileInput" hidden>
+<input type="file" id="fileInputMulti" hidden multiple>
+<input type="file" id="cameraInput" hidden accept="image/*" capture="environment">
+<div id="modalRoot"></div>
+<div id="toast"></div>
+<script src="lib/jszip.min.js"></script>
+<script src="lib/pdf.min.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+<script src="parsers.js"></script>
+<script src="drive.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
