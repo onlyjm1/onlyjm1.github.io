@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>손안노트 HANDY NOTES</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#F7F3EA;--card:#FFFDF7;--ink:#2E2A23;--sub:#8A7F72;--accent:#7A9B76;--pink:#E88CAE}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--ink)}
+button{font-family:inherit;cursor:pointer}
+#shelf{padding:18px 16px 90px}
+h1{margin:6px 0 0;font-size:30px;letter-spacing:1px}
+.handy{font-size:12px;letter-spacing:6px;color:var(--accent);font-weight:700}
+.sub{color:var(--sub);font-size:13px;margin:4px 0 14px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+.chip{border:1px solid #0002;background:var(--card);border-radius:999px;padding:7px 14px;font-size:14px;white-space:nowrap}
+.chip.on{background:var(--accent);color:#fff;border-color:transparent}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 14px;margin-top:8px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}}
+.book{text-align:center}
+.cover{position:relative;aspect-ratio:3/4;border-radius:6px 14px 14px 6px;box-shadow:8px 8px 0 #222;margin:0 8px 10px 0;display:flex;align-items:center;justify-content:center;padding:12px 8px 12px 22px;font-weight:700;font-size:15px;word-break:keep-all}
+.cover:before{content:"";position:absolute;left:0;top:0;bottom:0;width:16px;border-radius:6px 0 0 6px;background:var(--spine,#D65A82)}
+.cover:after{content:"●\A●\A●\A●\A●\A●";white-space:pre;position:absolute;left:3px;top:12%;color:#fff;font-size:7px;line-height:2.6}
+.book small{color:var(--sub)}
+#bottom{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid #0001;padding-bottom:env(safe-area-inset-bottom)}
+#bottom button{flex:1;border:0;background:none;padding:13px 0;font-size:14px;color:var(--ink)}
+#editor{display:none;position:fixed;inset:0;background:#888;flex-direction:column}
+#bar{display:flex;gap:6px;align-items:center;padding:8px;background:var(--card);flex-wrap:wrap}
+#bar button{border:1px solid #0002;background:#fff;border-radius:10px;padding:8px 11px;font-size:14px}
+#bar button.on{background:var(--accent);color:#fff}
+#stage{flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
+#pageWrap{position:relative;background:#fff;box-shadow:0 4px 24px #0006}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#ink{touch-action:none}
+.decor{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;cursor:move;user-select:none;-webkit-user-select:none}
+#palette{display:none;gap:8px;align-items:center;padding:10px;background:var(--card);flex-wrap:wrap}
+.dot{width:34px;height:34px;border-radius:50%;border:3px solid transparent}
+.dot.on{border-color:#222}
+dialog{border:0;border-radius:18px;padding:20px;max-width:92vw;width:380px}
+dialog::backdrop{background:#0007}
+dialog input,dialog select{width:100%;padding:11px;margin:6px 0 12px;border:1px solid #ccc;border-radius:10px;font-size:16px}
+.row{display:flex;gap:8px}.row button{flex:1;padding:12px;border-radius:12px;border:1px solid #0002;background:#fff;font-size:15px}
+.row button.pri{background:var(--accent);color:#fff;border:0}
+.tpls{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.tpls button{padding:12px 4px;border-radius:12px;border:2px solid #0001;background:#fff}
+.tpls button.on{border-color:var(--accent);font-weight:700}
+.covs{display:flex;gap:8px;margin-bottom:12px}
+.covs button{flex:1;height:44px;border-radius:10px;border:3px solid transparent}
+.covs button.on{border-color:#222}
+</style></head><body>
+<div id="shelf">
+ <div class="handy">HANDY NOTES</div><h1>손안노트</h1>
+ <div class="sub">다이어리부터 과제까지, 폰에서도 쓰는 노트 · 웹 v1.0</div>
+ <div class="chips" id="chips"></div>
+ <div class="grid" id="grid"></div>
+</div>
+<div id="bottom">
+ <button onclick="renderShelf()">📚 책장</button>
+ <button onclick="showFav()">⭐ 즐겨찾기</button>
+ <button onclick="searchNb()">🔍 검색</button>
+ <button onclick="settings()">⚙️ 설정</button>
+</div>
+<div id="editor">
+ <div id="bar">
+  <button onclick="closeEditor()">⌂</button>
+  <button id="penBtn" class="on" onclick="setTool('pen')">필통</button>
+  <button id="lockBtn" onclick="toggleLock()">종료</button>
+  <button onclick="pageMenu()">속지</button>
+  <button onclick="decorMenu()">꾸미기</button>
+  <button onclick="undo()">↩</button>
+  <span id="pageInfo" style="margin-left:auto;font-size:13px;color:var(--sub)"></span>
+ </div>
+ <div id="palette"></div>
+ <div id="stage"><div id="pageWrap"><canvas id="bg"></canvas><canvas id="ink"></canvas><div id="decors"></div></div></div>
+</div>
+<dialog id="dlg"></dialog>
+<input type="file" id="fileIn" hidden>
+<script>
+const $=s=>document.querySelector(s);
+const THEMES=[["아이보리 페이퍼","#F7F3EA","#FFFDF7","#2E2A23","#7A9B76"],["캠퍼스 민트","#E4F2EC","#FFFFFF","#22332B","#2E9E7B"],["미드나잇 잉크","#16233B","#22365A","#F2EFE6","#7FB3D5"],["핑크 다꾸","#FDEEF4","#FFFFFF","#4A2B38","#E88CAE"],["밀리터리 카키","#E8E6D8","#F5F3E8","#33331F","#7A7D4A"]];
+const COVERS=[["#F8B4C4","#D65A82"],["#A8E6CF","#1E966E"],["#FFD678","#E6961E"],["#B8D4F0","#3E7CB1"],["#D9C6F2","#7E57C2"],["#F6C453","#B97E10"]];
+const TPLS=["줄노트","모눈","도트","무지","타임박스","아이디어","강의노트","체크리스트","코넬"];
+let db=JSON.parse(localStorage.getItem("sonanWeb")||'{"notebooks":[],"diaryInk":{},"theme":0}');
+let folder="전체",cur=null,page=0,tool="pen",locked=false,color="#222222",width=3,diaryDoc=null;
+function save(){localStorage.setItem("sonanWeb",JSON.stringify(db))}
+function applyTheme(){const t=THEMES[db.theme||0];const r=document.documentElement.style;r.setProperty("--bg",t[1]);r.setProperty("--card",t[2]);r.setProperty("--ink",t[3]);r.setProperty("--accent",t[4])}
+function esc(s){return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function renderShelf(list){
+ applyTheme();$("#editor").style.display="none";$("#shelf").style.display="block";$("#bottom").style.display="flex";
+ const folders=["전체",...new Set(db.notebooks.map(n=>n.folder).filter(Boolean))];
+ $("#chips").innerHTML=folders.map(f=>`<button class="chip ${f===folder?'on':''}" onclick="folder='${esc(f)}';renderShelf()">${esc(f)}</button>`).join("");
+ const nbs=list||db.notebooks.filter(n=>folder==="전체"||n.folder===folder);
+ let h=`<div class="book" onclick="openDiary()"><div class="cover" style="background:#F8B4C4;--spine:#D65A82">2027 다이어리</div><small>기본 탑재 · 78쪽</small></div>`;
+ nbs.forEach(n=>{const c=COVERS[n.cover%COVERS.length];
+  h+=`<div class="book" onclick="openNb('${n.id}')" oncontextmenu="event.preventDefault();nbMenu('${n.id}')"><div class="cover" style="background:${c[0]};--spine:${c[1]}">${esc(n.title)}</div><small>${n.fav?"⭐ ":""}${n.pages.length}쪽${n.folder?" · "+esc(n.folder):""}</small></div>`});
+ h+=`<div class="book" onclick="newNb()"><div class="cover" style="background:#FFFDF7;--spine:#7A9B76">＋ 새 노트북</div><small>겉지·속지 고르기</small></div>`;
+ h+=`<div class="book" onclick="importFile()"><div class="cover" style="background:#EAF2FA;--spine:#3E7CB1">＋ 불러오기</div><small>공통 문서·백업</small></div>`;
+ $("#grid").innerHTML=h;
+}
+function dlg(html){$("#dlg").innerHTML=html;$("#dlg").showModal()}
+function closeDlg(){$("#dlg").close()}
+let selTpl=0,selCov=0;
+function newNb(){selTpl=0;selCov=0;
+ dlg(`<h3>새 노트북</h3><input id="t" placeholder="제목">
+ <div>속지</div><div class="tpls">${TPLS.map((t,i)=>`<button class="${i?'':'on'}" onclick="selTpl=${i};document.querySelectorAll('.tpls button').forEach((b,j)=>b.classList.toggle('on',j===${i}))">${t}</button>`).join("")}</div>
+ <div>겉지 색</div><div class="covs">${COVERS.map((c,i)=>`<button style="background:${c[0]}" class="${i?'':'on'}" onclick="selCov=${i};document.querySelectorAll('.covs button').forEach((b,j)=>b.classList.toggle('on',j===${i}))"></button>`).join("")}</div>
+ <div class="row"><button onclick="closeDlg()">취소</button><button class="pri" onclick="createNb()">만들기</button></div>`)}
+function createNb(){const t=$("#t").value.trim()||"새 노트";
+ db.notebooks.push({id:Date.now()+"",title:t,cover:selCov,folder:folder==="전체"?"":folder,fav:false,pages:[{tpl:selTpl,strokes:[],items:[]}]});
+ save();closeDlg();renderShelf()}
+function nbMenu(id){const n=db.notebooks.find(x=>x.id===id);
+ dlg(`<h3>${esc(n.title)}</h3><div class="row" style="flex-direction:column">
+ <button onclick="renameNb('${id}')">이름 바꾸기</button>
+ <button onclick="favNb('${id}')">${n.fav?"즐겨찾기 해제":"즐겨찾기"}</button>
+ <button onclick="folderNb('${id}')">폴더로 이동</button>
+ <button onclick="exportNb('${id}')">백업 파일로 내보내기</button>
+ <button onclick="delNb('${id}')">삭제</button>
+ <button onclick="closeDlg()">닫기</button></div>`)}
+function renameNb(id){const n=db.notebooks.find(x=>x.id===id);const t=prompt("새 이름",n.title);if(t){n.title=t;save()}closeDlg();renderShelf()}
+function favNb(id){const n=db.notebooks.find(x=>x.id===id);n.fav=!n.fav;save();closeDlg();renderShelf()}
+function folderNb(id){const n=db.notebooks.find(x=>x.id===id);const f=prompt("폴더 이름 (비우면 책장으로)",n.folder||"");if(f!==null){n.folder=f.trim();save()}closeDlg();renderShelf()}
+function delNb(id){if(confirm("이 노트북을 삭제할까요?")){db.notebooks=db.notebooks.filter(x=>x.id!==id);save()}closeDlg();renderShelf()}
+function exportNb(id){const n=db.notebooks.find(x=>x.id===id);
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(n)],{type:"application/json"}));a.download=n.title+".손안노트.json";a.click();closeDlg()}
+function showFav(){folder="전체";renderShelf(db.notebooks.filter(n=>n.fav))}
+function searchNb(){const q=prompt("노트 제목 검색");if(q)renderShelf(db.notebooks.filter(n=>n.title.includes(q)))}
+function settings(){
+ dlg(`<h3>설정</h3><div>테마</div><div class="tpls">${THEMES.map((t,i)=>`<button class="${i===(db.theme||0)?'on':''}" onclick="db.theme=${i};save();closeDlg();renderShelf()">${t[0]}</button>`).join("")}</div>
+ <div class="row" style="flex-direction:column">
+ <button onclick="exportAll()">전체 백업 내보내기</button>
+ <button onclick="closeDlg();importFile()">백업·공통 문서 불러오기</button>
+ <button onclick="closeDlg()">닫기</button></div>
+ <p style="color:var(--sub);font-size:13px">아이폰 웹 v1.0 · 기록은 이 브라우저에 저장됩니다. 사파리 공유 → 홈 화면에 추가하면 앱처럼 쓸 수 있어요. 위젯·손글씨 변환·녹음은 안드로이드 앱에서만 됩니다.<br>제작자: 전람회장 · onlyjm1@gmail.com</p>`)}
+function exportAll(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:"application/json"}));a.download="손안노트-백업.json";a.click();closeDlg()}
+function importFile(){const f=$("#fileIn");f.accept=".json,.zip";f.onchange=async()=>{const file=f.files[0];if(!file)return;
+ try{
+  if(file.name.endsWith(".zip")){const z=await JSZip.loadAsync(file);
+   const nbFile=z.file("notebook.json");if(!nbFile)throw 0;
+   const o=JSON.parse(await nbFile.async("string"));
+   db.notebooks.push({id:Date.now()+"",title:o.title||"가져온 노트",cover:o.cover||0,folder:"",fav:false,
+    pages:(o.pages||[]).map(p=>({tpl:p.t||0,strokes:(p.s||[]).map(s=>({c:"#"+(s.c>>>0).toString(16).padStart(8,"0").slice(2),w:s.w||3,pts:s.pts||s.p||[]})),items:[]}))});
+  }else{const o=JSON.parse(await file.text());
+   if(o.notebooks)db=o;else if(o.pages){o.id=Date.now()+"";db.notebooks.push(o)}else throw 0}
+  save();renderShelf();alert("불러왔습니다");
+ }catch(e){alert("불러오지 못했습니다. 손안노트 백업이나 공통 문서 파일인지 확인해 주세요.")}};
+ f.click()}
+// ---- editor ----
+function openNb(id){cur=db.notebooks.find(x=>x.id===id);cur.diary=false;page=0;showEditor()}
+async function openDiary(){cur={title:"2027 다이어리",diary:true};page=0;showEditor();
+ if(!diaryDoc){pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  diaryDoc=await pdfjsLib.getDocument("diary2027.pdf").promise;drawPage()}}
+function showEditor(){$("#shelf").style.display="none";$("#bottom").style.display="none";$("#editor").style.display="flex";locked=false;updateLock();buildPalette();requestAnimationFrame(drawPage)}
+function closeEditor(){save();renderShelf()}
+function curPage(){if(cur.diary)return{strokes:db.diaryInk[page]||(db.diaryInk[page]=[]),items:[]};return cur.pages[page]}
+function totalPages(){return cur.diary?(diaryDoc?diaryDoc.numPages:78):cur.pages.length}
+function fit(){const st=$("#stage");const r=st.getBoundingClientRect();const ratio=1.414;
+ let w=r.width-16,h=w*ratio;if(h>r.height-16){h=r.height-16;w=h/ratio}
+ const wrap=$("#pageWrap");wrap.style.width=w+"px";wrap.style.height=h+"px";
+ ["bg","ink"].forEach(id=>{const c=document.getElementById(id);c.width=w*2;c.height=h*2});
+ return{w,h}}
+async function drawPage(){const{w,h}=fit();const bg=$("#bg").getContext("2d");bg.scale(2,2);
+ bg.fillStyle="#fff";bg.fillRect(0,0,w,h);
+ if(cur.diary&&diaryDoc){const p=await diaryDoc.getPage(page+1);const vp=p.getViewport({scale:(w*2)/p.getViewport({scale:1}).width});
+  const tmp=document.createElement("canvas");tmp.width=vp.width;tmp.height=vp.height;
+  await p.render({canvasContext:tmp.getContext("2d"),viewport:vp}).promise;
+  bg.setTransform(1,0,0,1,0,0);bg.drawImage(tmp,0,0)}
+ else drawTpl(bg,w,h,curPage().tpl||0);
+ drawInk();drawDecors();
+ $("#pageInfo").textContent=`${cur.title} ${page+1}/${totalPages()}`}
+function drawTpl(g,w,h,t){g.strokeStyle="#D8DEE6";g.lineWidth=1;
+ if(t===0||t===6){for(let y=60;y<h;y+=34){g.beginPath();g.moveTo(24,y);g.lineTo(w-24,y);g.stroke()}
+  if(t===6){g.strokeStyle="#E88CAE";g.beginPath();g.moveTo(56,0);g.lineTo(56,h);g.stroke()}}
+ else if(t===1){for(let x=24;x<w;x+=28){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}for(let y=24;y<h;y+=28){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}}
+ else if(t===2){g.fillStyle="#C4CEDA";for(let x=28;x<w;x+=28)for(let y=28;y<h;y+=28){g.beginPath();g.arc(x,y,1.8,0,7);g.fill()}}
+ else if(t===4){g.strokeStyle="#B9C6D4";for(let y=50;y<h;y+=44){g.strokeRect(24,y,w-48,40)}}
+ else if(t===5){g.strokeStyle="#E8D9B8";for(let y=60;y<h;y+=40){g.beginPath();g.moveTo(24,y);g.lineTo(w-24,y);g.stroke()}}
+ else if(t===7){g.strokeStyle="#B9C6D4";for(let y=56;y<h;y+=46){g.strokeRect(28,y-24,22,22);g.beginPath();g.moveTo(62,y);g.lineTo(w-24,y);g.stroke()}}
+ else if(t===8){g.strokeStyle="#B9C6D4";g.beginPath();g.moveTo(w*0.32,0);g.lineTo(w*0.32,h*0.78);g.stroke();g.beginPath();g.moveTo(0,h*0.78);g.lineTo(w,h*0.78);g.stroke();
+  for(let y=60;y<h*0.78;y+=36){g.beginPath();g.moveTo(w*0.32+14,y);g.lineTo(w-24,y);g.stroke()}}}
+function drawInk(){const c=$("#ink"),g=c.getContext("2d");g.setTransform(2,0,0,2,0,0);
+ const wrap=$("#pageWrap"),w=wrap.clientWidth,h=wrap.clientHeight;g.clearRect(0,0,w,h);
+ g.lineCap=g.lineJoin="round";
+ curPage().strokes.forEach(s=>{g.strokeStyle=s.c;g.lineWidth=s.w;g.globalAlpha=s.a||1;g.beginPath();
+  s.pts.forEach((p,i)=>{const x=p[0]/1000*w,y=p[1]/1000*h;i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()});
+ g.globalAlpha=1}
+function drawDecors(){const wrap=$("#pageWrap"),w=wrap.clientWidth,h=wrap.clientHeight;
+ $("#decors").innerHTML=curPage().items.map((d,i)=>`<div class="decor" style="left:${d.x/1000*w}px;top:${d.y/1000*h}px;font-size:${d.size}px;color:${d.c||'#222'}" data-i="${i}">${esc(d.text)}</div>`).join("");
+ document.querySelectorAll(".decor").forEach(el=>{el.onpointerdown=e=>{e.stopPropagation();dragDecor(e,+el.dataset.i)}})}
+function dragDecor(e,i){const wrap=$("#pageWrap"),r=wrap.getBoundingClientRect();
+ const move=ev=>{const d=curPage().items[i];d.x=(ev.clientX-r.left)/r.width*1000;d.y=(ev.clientY-r.top)/r.height*1000;drawDecors()};
+ const up=()=>{removeEventListener("pointermove",move);removeEventListener("pointerup",up);save()};
+ addEventListener("pointermove",move);addEventListener("pointerup",up)}
+function buildPalette(){const cols=["#222222","#D64545","#2E7BD6","#2E9E7B","#E6961E","#7E57C2","#E88CAE"];
+ $("#palette").innerHTML=cols.map(c=>`<button class="dot ${c===color?'on':''}" style="background:${c}" onclick="color='${c}';tool='pen';buildPalette()"></button>`).join("")
+ +[2,3,5,9].map(w=>`<button class="${w===width?'on':''}" onclick="width=${w};buildPalette()">${w}</button>`).join("")
+ +`<button class="${tool==='hl'?'on':''}" onclick="tool='hl';buildPalette()">형광펜</button>
+   <button class="${tool==='erase'?'on':''}" onclick="tool='erase';buildPalette()">지우개</button>`}
+function setTool(t){tool=t;const p=$("#palette");p.style.display=p.style.display==="flex"?"none":"flex";buildPalette()}
+function toggleLock(){locked=!locked;updateLock()}
+function updateLock(){$("#lockBtn").textContent=locked?"필기 시작":"종료";$("#lockBtn").classList.toggle("on",locked)}
+function undo(){curPage().strokes.pop();drawInk();save()}
+function pageMenu(){if(cur.diary){dlg(`<h3>다이어리</h3><div class="row" style="flex-direction:column">
+ <button onclick="gotoPage(1)">목차·달력으로</button><button onclick="gotoPage(8)">TimeBox</button>
+ <button onclick="gotoPage(19)">Idea</button><button onclick="gotoPage(39)">Lecture</button>
+ <button onclick="gotoPage(61)">Memo</button><button onclick="closeDlg()">닫기</button></div>`);return}
+ dlg(`<h3>속지·페이지 관리</h3><div class="row" style="flex-direction:column">
+ <button onclick="addPage()">이 페이지 뒤에 속지 추가</button>
+ <button onclick="dupPage()">페이지 복제</button>
+ <button onclick="delPage()">페이지 삭제</button>
+ <button onclick="closeDlg()">닫기</button></div>`)}
+function gotoPage(p){page=p;closeDlg();drawPage()}
+function addPage(){cur.pages.splice(page+1,0,{tpl:curPage().tpl||0,strokes:[],items:[]});page++;save();closeDlg();drawPage()}
+function dupPage(){cur.pages.splice(page+1,0,JSON.parse(JSON.stringify(curPage())));page++;save();closeDlg();drawPage()}
+function delPage(){if(cur.pages.length<2){alert("마지막 페이지는 지울 수 없어요");return}
+ cur.pages.splice(page,1);page=Math.max(0,page-1);save();closeDlg();drawPage()}
+function decorMenu(){dlg(`<h3>꾸미기</h3><div class="row" style="flex-direction:column">
+ <button onclick="addText()">글자 상자 넣기</button>
+ <button onclick="addSticker()">스티커 넣기</button>
+ <button onclick="closeDlg()">닫기</button></div>`)}
+function addText(){const t=prompt("글자를 입력하세요");if(t){curPage().items.push({text:t,x:500,y:300,size:24,c:color});save();drawDecors()}closeDlg()}
+function addSticker(){const s=["⭐","❤️","🌸","☕","📌","✅","🎀","🐱"];
+ dlg(`<h3>스티커</h3><div style="font-size:34px;display:flex;gap:12px;flex-wrap:wrap">${s.map(x=>`<button style="border:0;background:none;font-size:34px" onclick="putSticker('${x}')">${x}</button>`).join("")}</div>`)}
+function putSticker(x){curPage().items.push({text:x,x:500,y:300,size:44});save();drawDecors();closeDlg()}
+// drawing + swipe
+let drawing=null,startX=0;
+const ink=$("#ink");
+ink.addEventListener("pointerdown",e=>{startX=e.clientX;
+ if(locked)return;
+ const r=ink.getBoundingClientRect();
+ const pt=[(e.clientX-r.left)/r.width*1000,(e.clientY-r.top)/r.height*1000];
+ if(tool==="erase"){const pg=curPage();pg.strokes=pg.strokes.filter(s=>!s.pts.some(p=>Math.hypot(p[0]-pt[0],p[1]-pt[1])<36));drawInk();save();return}
+ drawing={c:tool==="hl"?"#FFE45E":color,w:tool==="hl"?width*5:width,a:tool==="hl"?0.45:1,pts:[pt]};
+ curPage().strokes.push(drawing);ink.setPointerCapture(e.pointerId)});
+ink.addEventListener("pointermove",e=>{if(!drawing)return;const r=ink.getBoundingClientRect();
+ drawing.pts.push([(e.clientX-r.left)/r.width*1000,(e.clientY-r.top)/r.height*1000]);drawInk()});
+ink.addEventListener("pointerup",e=>{if(drawing){drawing=null;save();return}
+ const dx=e.clientX-startX;
+ if(Math.abs(dx)>70){const d=dx<0?1:-1;const np=page+d;
+  if(np>=0&&np<totalPages()){page=np;drawPage()}}});
+addEventListener("resize",()=>{if(cur&&$("#editor").style.display==="flex")drawPage()});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+renderShelf();
+</script></body></html>
