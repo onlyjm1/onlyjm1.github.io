@@ -111,7 +111,9 @@ input[type=range]{padding:0;border:0}
 .att img{width:54px;height:54px;object-fit:cover;border-radius:10px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:#33302A;color:#fff;padding:12px 20px;border-radius:26px;z-index:90;font-weight:600;max-width:90vw;text-align:center}
 .dday{color:var(--danger);font-weight:800;font-size:18px;margin-top:12px}
-mark{background:#FFF176;color:#33302A}
+mark{background:#FFF176;color:#33302A}mark.cur{background:#FFB74D}
+.viewtext{white-space:pre-wrap;word-break:break-word;line-height:1.55}
+.insearch{display:flex;gap:8px;align-items:center;margin:8px 0}.insearch input{flex:1;min-width:0}.insearch .cnt{font-weight:800;color:#118AB2;white-space:nowrap}
 canvas.draw{width:100%;height:320px;background:#fff;border-radius:14px;touch-action:none}
 .footer{text-align:center;color:var(--muted);font-size:13.5px;line-height:1.8;padding:22px 0 6px}
 .bodybox .soft{background:rgba(255,255,255,.65);color:#33302A;border-color:rgba(51,48,42,.22)}
@@ -152,7 +154,7 @@ canvas.hand{width:100%;height:auto;aspect-ratio:3/4;background:#fff;border:1px s
 "use strict";
 /* ===== 설정: 웹 OAuth 클라이언트 ID를 받으면 아래 한 줄만 바꾸세요 ===== */
 const GOOGLE_WEB_CLIENT_ID = "598659089533-k44o72jj4b8aio92sr8mn70n6nvd5r75.apps.googleusercontent.com";
-const APP_VERSION = "4.0";
+const APP_VERSION = "4.4";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const SYNC_FILE = "secretmemo-sync.smemo";
 const BACKUP_PREFIX = "secretmemo-backup-";
@@ -521,12 +523,16 @@ function memoMenu(id){const m=V.memos.find(x=>x.id===id);if(!m)return;
   '<button class="menuitem" id="mmLock">'+(m.important?"자물쇠 풀기":"자물쇠 채우기")+"</button>"+
   '<button class="menuitem" id="mmDelete" style="color:var(--danger)">삭제</button>');
  $("#mmOpen").onclick=()=>{closeModal();openMemo(id)};
- $("#mmLock").onclick=async()=>{closeModal();m.important=!m.important;m.modified=now();
-  await persist();showBoard();toast(m.important?"자물쇠를 채웠습니다":"자물쇠를 풀었습니다")};
+ $("#mmLock").onclick=async()=>{closeModal();
+  const toggle=async()=>{m.important=!m.important;m.modified=now();
+   await persist();showBoard();toast(m.important?"자물쇠를 채웠습니다":"자물쇠를 풀었습니다")};
+  // 자물쇠 풀기는 PIN 재인증 후에만 (v4.4)
+  if(m.important&&S.importantReauth)authPin(toggle,"잠긴 메모");else toggle()};
  $("#mmDelete").onclick=()=>{closeModal();deleteMemoFlow([m],showBoard)}}
 function openMemo(id){const m=V.memos.find(x=>x.id===id);if(!m)return;
- if(m.important&&S.importantReauth)authPin(()=>showEditor(m,false),"잠긴 메모");
- else showEditor(m,false)}
+ // v4.4: 열람은 보기 모드 기본, 자물쇠 메모는 들어갈 때마다 PIN 재인증
+ if(m.important&&S.importantReauth)authPin(()=>showViewer(m),"잠긴 메모");
+ else showViewer(m)}
 function deleteMemoFlow(memos,after){
  const locked=memos.some(m=>m.important);
  const title=memos.length===1?(memos[0].important?"잠긴 메모":(memos[0].title||"제목 없음")):"메모 "+memos.length+"개";
@@ -553,6 +559,175 @@ function showTemplatePicker(){
   const m=normalizeMemo({template:tpl,important:tpl===1,
    fields:tpl===1?accountDefaultFields():tpl===9?{_handPages:[]}:{}});
   showEditor(m,true)})}
+
+/* ===== 보기 모드 + 메모 안 검색 (v4.4) ===== */
+// 검색 가능한 텍스트 조각. 계정 비밀번호(pw)·손글씨 base64는 절대 포함하지 않는다.
+function memoSearchTexts(m){
+ const out=[];if(m.title)out.push(m.title);
+ if(m.template===1){for(const p of (m.fields.persons||[])){
+   if(p.name)out.push(p.name);
+   for(const e of (p.entries||[]))for(const k of ["site","id","memo"])
+     if(e[k])out.push(e[k]);}}
+ else if(m.template===7){
+   if(m.fields._checklistMode)for(const it of (m.fields._checklist||[]))
+     if(it.text)out.push(it.text);
+   else if(m.body)out.push(m.body);}
+ else if(m.template===8||m.template===9){if(m.body)out.push(m.body)}
+ else{for(const[label,key,multi,check]of FIELDS[m.template]||[]){
+     if(check){if(m.fields[key])out.push(label)}
+     else if(m.fields[key])out.push(String(m.fields[key]))}
+   if(m.body)out.push(m.body)}
+ for(const a of (m.attachments||[]))if(a.name)out.push(a.name);
+ return out}
+function findMemoMatches(texts,q){
+ q=String(q||"").trim();if(!q)return[];
+ const out=[],lq=q.toLowerCase();
+ texts.forEach((t,ti)=>{const lt=String(t).toLowerCase();let i=lt.indexOf(lq);
+  while(i>=0){out.push([ti,i]);i=lt.indexOf(lq,i+q.length)}});
+ return out}
+function highlightHtml(text,q,curLocal){
+ q=String(q||"").trim();if(!q)return esc(text);
+ const lt=text.toLowerCase(),lq=q.toLowerCase();let out="",pos=0,local=0,i;
+ while((i=lt.indexOf(lq,pos))>=0){
+  out+=esc(text.slice(pos,i))+'<mark'+(local===curLocal?' class="cur"':'')+">"+
+   esc(text.slice(i,i+q.length))+"</mark>";
+  pos=i+q.length;local++}
+ return out+esc(text.slice(pos))}
+let viewerMemo=null,viewerQuery="",viewerMatches=[],viewerCurrent=-1;
+function stHtml(text,style){
+ return '<div class="viewtext" data-st style="'+(style||"")+'">'+esc(text)+"</div>"}
+function showViewer(m){
+ stopVoicePlayer();viewerMemo=m;currentMemoId=m.id;
+ viewerQuery="";viewerMatches=[];viewerCurrent=-1;
+ const tpl=TEMPLATES[m.template]||TEMPLATES[7];
+ let bodyHtml="";
+ if(m.template===1){
+  let any=false;
+  bodyHtml=(m.fields.persons||[]).map(p=>{
+   if(!(p.entries||[]).length)return"";any=true;
+   return '<div class="person">'+stHtml(p.name||"","font-weight:800;font-size:17px")+
+    p.entries.map(e=>'<div class="entry">'+
+     (e.site?stHtml(e.site,"font-weight:700"):"")+
+     (e.id?'<div class="row">'+stHtml("아이디: "+e.id)+
+       '<button class="soft fix" data-vcopy="'+esc(e.id)+'">아이디 복사</button></div>':"")+
+     (e.pw?'<div class="row"><span style="flex:1">비밀번호: '+
+       '<span data-vpw="'+esc(e.pw)+'">••••••••</span></span>'+
+       '<button class="soft fix" data-vshowpw>보기</button>'+
+       '<button class="soft fix" data-vcopy="'+esc(e.pw)+'">복사</button></div>':"")+
+     (e.memo?stHtml(e.memo):"")+"</div>").join("")+"</div>"}).join("");
+  if(!any)bodyHtml='<p class="small">아직 계정이 없습니다. 편집에서 추가할 수 있습니다.</p>';
+  if(m.body)bodyHtml+=stHtml(m.body,"margin-top:10px");
+ }else if(m.template===8){
+  if(m.body)bodyHtml+=stHtml(m.body);
+  const audios=(m.attachments||[]).map((a,i)=>({a,i})).filter(({a})=>a.kind==="audio");
+  bodyHtml+=audios.length?audios.map(({a,i})=>'<div class="att">'+
+    '<button class="playbtn" data-vplay2="'+i+'" aria-label="재생/일시정지">▶</button>'+
+    '<span style="flex:1;min-width:0">'+stHtml((a.name||"녹음")+
+      (a.durationMs?" · "+fmtClock(a.durationMs):""))+"</span></div>").join("")
+   :'<p class="small">아직 녹음이 없습니다. 편집에서 녹음할 수 있습니다.</p>';
+ }else if(m.template===9){
+  if(m.body)bodyHtml+=stHtml(m.body);
+  const pages=m.fields._handPages||[];
+  bodyHtml+=pages.length?pages.map((d,i)=>'<img src="data:image/jpeg;base64,'+d+
+    '" alt="손글씨 페이지 '+(i+1)+'" style="width:100%;border-radius:14px;margin-top:10px;background:#fff">').join("")
+   :'<p class="small">아직 손글씨가 없습니다. 편집에서 쓸 수 있습니다.</p>';
+ }else if(m.template===7){
+  if(m.fields._checklistMode){
+   const items=m.fields._checklist||[];
+   bodyHtml=items.length?items.map(it=>stHtml((it.done?"☑ ":"☐ ")+it.text)).join("")
+    :'<p class="small">체크 항목이 없습니다.</p>';
+  }else bodyHtml=m.body?stHtml(m.body):'<p class="small">내용이 없습니다.</p>';
+ }else{
+  let any=false;
+  for(const[label,key,multi,check]of FIELDS[m.template]||[]){
+   if(check){bodyHtml+=stHtml((m.fields[key]?"☑ ":"☐ ")+label);any=true}
+   else if(m.fields[key]){any=true;
+    bodyHtml+="<label>"+esc(label)+"</label>"+stHtml(String(m.fields[key]))}}
+  const dd=ddayText(m);if(dd)bodyHtml+='<div class="dday">마감까지 '+dd+"</div>";
+  if(m.body){bodyHtml+="<label>추가 메모</label>"+stHtml(m.body);any=true}
+  if(!any)bodyHtml='<p class="small">내용이 없습니다.</p>';
+ }
+ const atts=m.template===8?[]:(m.attachments||[]);
+ const attHtml=atts.length?'<div class="setcard"><h4>첨부</h4>'+atts.map((a,i)=>{
+   const idx=m.attachments.indexOf(a);
+   const thumb=(a.kind==="photo"||a.kind==="drawing")
+    ?'<img src="data:'+(a.mime||"image/jpeg")+";base64,"+a.data+'">'
+    :'<span style="font-size:30px">'+(a.kind==="audio"?"🎙":"📎")+"</span>";
+   return '<div class="att">'+thumb+'<span style="flex:1">'+stHtml(a.name||"첨부")+
+    '</span><button class="soft fix" data-vattopen="'+idx+'">열기</button></div>'}).join("")+"</div>":"";
+ $("#app").innerHTML='<div class="screen">'+
+  '<div class="screenhead"><span class="sub" style="flex:1">메모 보기 · 읽기 전용</span>'+
+  '<button class="primary" id="viewEditTop">편집</button></div>'+
+  '<div class="screenhead"><h2>메모 보기</h2>'+
+  '<button class="exitbtn" id="exitBtn">나가기</button></div>'+
+  '<p class="sub">'+esc(tpl.name)+(m.important?" · 잠긴 메모":"")+"</p>"+
+  '<div class="insearch"><input id="edSearch" placeholder="이 메모 안에서 찾기">'+
+  '<span class="cnt" id="edSearchCount"></span>'+
+  '<button class="soft fix" id="edPrev">이전</button>'+
+  '<button class="soft fix" id="edNext">다음</button></div>'+
+  '<div class="insearch"><input id="inSearch" placeholder="이 메모 안에서 찾기">'+
+  '<span class="cnt" id="inSearchCount"></span>'+
+  '<button class="soft fix" id="inPrev">이전</button>'+
+  '<button class="soft fix" id="inNext">다음</button></div>'+
+  '<div class="paper"><div class="viewtext" data-st style="font-size:20px;font-weight:700;padding:0 8px">'+
+  esc(m.title||"제목 없음")+"</div>"+
+  '<div class="bodybox" style="'+bodyBoxStyle(m)+'">'+patternHtml(m)+
+  '<div class="inner">'+bodyHtml+"</div></div></div>"+attHtml+
+  '<div class="row" style="margin-top:14px"><button class="primary" id="viewEdit" style="padding:15px">편집하기</button>'+
+  '<button class="danger fix" id="viewDelete">삭제</button></div></div>';
+ const edit=()=>showEditor(m,false);
+ $("#viewEditTop").onclick=edit;$("#viewEdit").onclick=edit;
+ $("#exitBtn").onclick=()=>{stopVoicePlayer();showBoard()};
+ $("#viewDelete").onclick=()=>deleteMemoFlow([m],showBoard);
+ const plains=()=>[...document.querySelectorAll("[data-st]")].map(el=>el.dataset.plain);
+ document.querySelectorAll("[data-st]").forEach(el=>el.dataset.plain=el.textContent);
+ const renderSearch=scrollIt=>{
+  const els=[...document.querySelectorAll("[data-st]")];
+  const byTarget={};
+  viewerMatches.forEach(([ti],mi)=>{(byTarget[ti]=byTarget[ti]||[]).push(mi)});
+  els.forEach((el,ti)=>{
+   const hits=byTarget[ti]||[];
+   const curLocal=hits.indexOf(viewerCurrent);
+   el.innerHTML=highlightHtml(el.dataset.plain,viewerQuery,curLocal)});
+  $("#inSearchCount").textContent=!viewerQuery?""
+   :viewerMatches.length?(viewerCurrent+1)+" / "+viewerMatches.length+"개":"없음";
+  if(scrollIt&&viewerCurrent>=0){
+   const el=els[viewerMatches[viewerCurrent][0]];
+   const mark=el&&el.querySelector("mark.cur");
+   (mark||el)?.scrollIntoView({behavior:"smooth",block:"center"})}};
+ $("#inSearch").oninput=e=>{viewerQuery=e.target.value.trim();
+  viewerMatches=findMemoMatches(plains(),viewerQuery);
+  viewerCurrent=viewerMatches.length?0:-1;renderSearch(true)};
+ const move=d=>{if(!viewerMatches.length)return;
+  viewerCurrent=((viewerCurrent+d)%viewerMatches.length+viewerMatches.length)%viewerMatches.length;
+  renderSearch(true)};
+ $("#inPrev").onclick=()=>move(-1);$("#inNext").onclick=()=>move(1);
+ document.querySelectorAll("[data-vshowpw]").forEach(b=>b.onclick=()=>{
+  const span=b.closest(".row").querySelector("[data-vpw]");
+  const shown=span.textContent!=="••••••••";
+  span.textContent=shown?"••••••••":span.dataset.vpw;
+  b.textContent=shown?"보기":"가리기"});
+ document.querySelectorAll("[data-vcopy]").forEach(b=>b.onclick=async()=>{
+  try{await navigator.clipboard.writeText(b.dataset.vcopy);
+   toast("복사했습니다. 30초 뒤 지웁니다");
+   setTimeout(async()=>{try{await navigator.clipboard.writeText("")}catch(e){}},30000)}
+  catch(e){toast("복사에 실패했습니다")}});
+ document.querySelectorAll("[data-vplay2]").forEach(b=>b.onclick=()=>{
+  const a=m.attachments[+b.dataset.vplay2];if(!a)return;
+  openModal("<h3>"+esc(a.name||"녹음")+'</h3><audio controls autoplay style="width:100%" src="data:'+
+   (a.mime||"audio/mp4")+";base64,"+a.data+'"></audio>'+
+   '<button class="primary" style="width:100%;padding:14px;margin-top:12px" onclick="closeModal()">닫기</button>')});
+ document.querySelectorAll("[data-vattopen]").forEach(b=>b.onclick=()=>{
+  const a=m.attachments[+b.dataset.vattopen];if(!a)return;
+  const url="data:"+(a.mime||"application/octet-stream")+";base64,"+a.data;
+  if(a.kind==="photo"||a.kind==="drawing")
+   openModal("<h3>"+esc(a.name||"사진")+'</h3><img src="'+url+'" style="width:100%;border-radius:14px">'+
+    '<button class="primary" style="width:100%;padding:14px;margin-top:12px" onclick="closeModal()">닫기</button>');
+  else if(a.kind==="audio")
+   openModal("<h3>"+esc(a.name||"음성")+'</h3><audio controls style="width:100%" src="'+url+'"></audio>'+
+    '<button class="primary" style="width:100%;padding:14px;margin-top:12px" onclick="closeModal()">닫기</button>');
+  else{const link=document.createElement("a");link.href=url;
+   link.download=a.name||"첨부파일";link.click()}})}
 
 /* ===== 편집 ===== */
 let draft=null,draftIsNew=false;
@@ -637,12 +812,15 @@ function renderEditor(){
   stopVoicePlayer();collectEditor();draft.modified=now();
   const i=V.memos.findIndex(x=>x.id===draft.id);
   if(i>=0)V.memos[i]=draft;else V.memos.unshift(draft);
-  draftIsNew=false;await persist();toast("저장했습니다");showBoard()};
+  const wasNew=draftIsNew;draftIsNew=false;await persist();toast("저장했습니다");
+  if(wasNew)showBoard();else showViewer(V.memos.find(x=>x.id===draft.id)||draft)};
  $("#saveTop").onclick=save;$("#saveBottom").onclick=save;
  $("#exitBtn").onclick=()=>{stopVoicePlayer();
+  const backTo=()=>{if(draftIsNew)showBoard();
+   else showViewer(V.memos.find(x=>x.id===draft.id)||draft)};
   if(voiceRec)confirmDialog("녹음 중입니다","녹음을 멈추고 나가면 지금 녹음한 내용은 저장되지 않습니다. 나갈까요?","나가기",
-   async()=>{await stopRecording(true);showBoard()});
-  else showBoard()};
+   async()=>{await stopRecording(true);backTo()});
+  else backTo()};
  $("#decoBtn").onclick=()=>{collectEditor();showDecoSheet()};
  $("#lockToggle").onclick=()=>{collectEditor();draft.important=!draft.important;renderEditor()};
  const del=$("#edDelete");if(del)del.onclick=()=>{
@@ -669,7 +847,29 @@ function renderEditor(){
  const ac=$("#addCheck");if(ac)ac.onclick=()=>{collectEditor();
   draft.fields._checklist=draft.fields._checklist||[];
   draft.fields._checklist.push({text:"",done:false});renderEditor()};
+ bindEditorSearch();
  bindAccount();bindAttachments();bindVoice();bindHand()}
+let edMatches=[],edCurrent=-1,edQuery="";
+function bindEditorSearch(){
+ const input=$("#edSearch");if(!input)return;
+ const fields=()=>[...document.querySelectorAll("#app input,#app textarea")]
+  .filter(el=>el.id!=="edSearch"&&el.id!=="accSearch"&&el.type!=="password"&&el.type!=="checkbox"&&el.value);
+ const render=scrollIt=>{
+  $("#edSearchCount").textContent=!edQuery?""
+   :edMatches.length?(edCurrent+1)+" / "+edMatches.length+"개":"없음";
+  if(scrollIt&&edCurrent>=0){
+   const[fi,off]=edMatches[edCurrent],el=fields()[fi];
+   if(el){el.scrollIntoView({behavior:"smooth",block:"center"});
+    try{el.focus({preventScroll:true});
+     el.setSelectionRange(off,off+edQuery.length)}catch(e){}}}};
+ input.oninput=()=>{edQuery=input.value.trim();
+  edMatches=findMemoMatches(fields().map(el=>el.value),edQuery);
+  edCurrent=edMatches.length?0:-1;render(true);
+  input.focus()};
+ const move=d=>{if(!edMatches.length)return;
+  edCurrent=((edCurrent+d)%edMatches.length+edMatches.length)%edMatches.length;
+  render(true)};
+ $("#edPrev").onclick=()=>move(-1);$("#edNext").onclick=()=>move(1)}
 function datePicker(el){
  const kind=+el.dataset.datekind;
  const cur=(el.value.match(/\d{4}-\d{2}-\d{2}/g)||[]);
