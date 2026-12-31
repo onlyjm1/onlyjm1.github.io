@@ -113,6 +113,18 @@ input[type=range]{padding:0;border:0}
 .dday{color:var(--danger);font-weight:800;font-size:18px;margin-top:12px}
 mark{background:#FFF176;color:#33302A}mark.cur{background:#FFB74D}
 .viewtext{white-space:pre-wrap;word-break:break-word;line-height:1.55}
+.docview{padding:6px 2px 0}
+.doctitle{font-size:26px;font-weight:800;line-height:1.25;white-space:pre-wrap;word-break:break-word}
+.docrule{width:56px;height:4px;border-radius:2px;margin:12px 0 6px}
+.docbody{font-size:17px;line-height:1.6}
+.doclabel{font-size:13px;font-weight:700;color:var(--muted);margin:18px 0 3px}
+.docdiv{border:0;border-top:1px solid var(--line);margin:16px 0 0}
+.docperson{font-size:20px;font-weight:800;margin:22px 0 2px}
+.docentry{padding:4px 0 2px}
+.docentry+.docentry{border-top:1px solid var(--line);margin-top:14px;padding-top:8px}
+.docsite{font-size:17px;font-weight:700;margin-top:10px}
+.docatt{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.docatt img{width:44px;height:44px;object-fit:cover;border-radius:8px}
 .insearch{display:flex;gap:8px;align-items:center;margin:8px 0}.insearch input{flex:1;min-width:0}.insearch .cnt{font-weight:800;color:#118AB2;white-space:nowrap}
 canvas.draw{width:100%;height:320px;background:#fff;border-radius:14px;touch-action:none}
 .footer{text-align:center;color:var(--muted);font-size:13.5px;line-height:1.8;padding:22px 0 6px}
@@ -154,7 +166,7 @@ canvas.hand{width:100%;height:auto;aspect-ratio:3/4;background:#fff;border:1px s
 "use strict";
 /* ===== 설정: 웹 OAuth 클라이언트 ID를 받으면 아래 한 줄만 바꾸세요 ===== */
 const GOOGLE_WEB_CLIENT_ID = "598659089533-k44o72jj4b8aio92sr8mn70n6nvd5r75.apps.googleusercontent.com";
-const APP_VERSION = "4.4";
+const APP_VERSION = "4.5";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const SYNC_FILE = "secretmemo-sync.smemo";
 const BACKUP_PREFIX = "secretmemo-backup-";
@@ -275,12 +287,19 @@ function normalizeMemo(o){o=o||{};const pinV=o.pinV??1;
   pattern:(o.pattern>=-1&&o.pattern<=17)?o.pattern:-1,
   patternOpacity:Math.min(60,Math.max(5,o.patternOpacity??20)),
   bgPhoto:o.bgPhoto||"",bgPhotoOpacity:Math.min(80,Math.max(10,o.bgPhotoOpacity??35)),
-  important:!!o.important,attachments:o.attachments||[],
+  important:!!o.important,attachments:o.attachments||[],prev:o.prev||"", 
   created:o.created||now(),modified:o.modified||now(),sourceHash:o.sourceHash||""}}
 function memoJson(m){return{id:m.id,template:m.template,title:m.title,body:m.body,fields:m.fields,
  color:m.color,pinShape:m.pinShape,pinV:2,pinColor:m.pinColor,pattern:m.pattern,
  patternOpacity:m.patternOpacity,bgPhoto:m.bgPhoto,bgPhotoOpacity:m.bgPhotoOpacity,
- important:m.important,attachments:m.attachments,created:m.created,modified:m.modified,sourceHash:m.sourceHash}}
+ important:m.important,attachments:m.attachments,created:m.created,modified:m.modified,sourceHash:m.sourceHash,
+ ...(m.prev?{prev:m.prev}:{})}}
+/* v4.5 데이터 보호: 저장할 때마다 직전 버전 1개 보관, 되돌리기는 맞바꾸기(왕복 가능) */
+function snapshotJson(m){const o=memoJson(m);delete o.prev;return JSON.stringify(o)}
+function contentKey(m){const o=memoJson(m);delete o.prev;delete o.modified;return JSON.stringify(o)}
+function restorePrev(m){if(!m.prev)return false;const cur=snapshotJson(m);
+ const prev=normalizeMemo(JSON.parse(m.prev));const keepPrev=cur;
+ Object.assign(m,prev);m.prev=keepPrev;m.modified=now();return true}
 function isExample(m){return EXAMPLE_TITLES.includes(m.title)&&m.modified===m.created}
 function searchText(m){const f=Object.assign({},m.fields);delete f._handPages;
  return (m.title+"\n"+m.body+"\n"+JSON.stringify(f)).toLowerCase()}
@@ -605,22 +624,22 @@ function showViewer(m){
   let any=false;
   bodyHtml=(m.fields.persons||[]).map(p=>{
    if(!(p.entries||[]).length)return"";any=true;
-   return '<div class="person">'+stHtml(p.name||"","font-weight:800;font-size:17px")+
-    p.entries.map(e=>'<div class="entry">'+
-     (e.site?stHtml(e.site,"font-weight:700"):"")+
-     (e.id?'<div class="row">'+stHtml("아이디: "+e.id)+
+   return '<div class="docperson">'+stHtml(p.name||"")+"</div>"+
+    p.entries.map(e=>'<div class="docentry">'+
+     (e.site?'<div class="docsite">'+stHtml(e.site)+"</div>":"")+
+     (e.id?'<div class="doclabel">아이디</div><div class="row">'+stHtml(e.id)+
        '<button class="soft fix" data-vcopy="'+esc(e.id)+'">아이디 복사</button></div>':"")+
-     (e.pw?'<div class="row"><span style="flex:1">비밀번호: '+
+     (e.pw?'<div class="doclabel">비밀번호</div><div class="row"><span style="flex:1">'+
        '<span data-vpw="'+esc(e.pw)+'">••••••••</span></span>'+
        '<button class="soft fix" data-vshowpw>보기</button>'+
        '<button class="soft fix" data-vcopy="'+esc(e.pw)+'">복사</button></div>':"")+
-     (e.memo?stHtml(e.memo):"")+"</div>").join("")+"</div>"}).join("");
+     (e.memo?'<div class="doclabel">메모</div>'+stHtml(e.memo):"")+"</div>").join("")}).join("");
   if(!any)bodyHtml='<p class="small">아직 계정이 없습니다. 편집에서 추가할 수 있습니다.</p>';
-  if(m.body)bodyHtml+=stHtml(m.body,"margin-top:10px");
+  if(m.body)bodyHtml+='<hr class="docdiv">'+stHtml(m.body,"margin-top:12px");
  }else if(m.template===8){
   if(m.body)bodyHtml+=stHtml(m.body);
   const audios=(m.attachments||[]).map((a,i)=>({a,i})).filter(({a})=>a.kind==="audio");
-  bodyHtml+=audios.length?audios.map(({a,i})=>'<div class="att">'+
+  bodyHtml+=audios.length?audios.map(({a,i})=>'<div class="docatt">'+
     '<button class="playbtn" data-vplay2="'+i+'" aria-label="재생/일시정지">▶</button>'+
     '<span style="flex:1;min-width:0">'+stHtml((a.name||"녹음")+
       (a.durationMs?" · "+fmtClock(a.durationMs):""))+"</span></div>").join("")
@@ -642,43 +661,46 @@ function showViewer(m){
   for(const[label,key,multi,check]of FIELDS[m.template]||[]){
    if(check){bodyHtml+=stHtml((m.fields[key]?"☑ ":"☐ ")+label);any=true}
    else if(m.fields[key]){any=true;
-    bodyHtml+="<label>"+esc(label)+"</label>"+stHtml(String(m.fields[key]))}}
+    bodyHtml+='<div class="doclabel">'+esc(label)+"</div>"+stHtml(String(m.fields[key]))}}
   const dd=ddayText(m);if(dd)bodyHtml+='<div class="dday">마감까지 '+dd+"</div>";
-  if(m.body){bodyHtml+="<label>추가 메모</label>"+stHtml(m.body);any=true}
+  if(m.body){bodyHtml+='<div class="doclabel">추가 메모</div>'+stHtml(m.body);any=true}
   if(!any)bodyHtml='<p class="small">내용이 없습니다.</p>';
  }
  const atts=m.template===8?[]:(m.attachments||[]);
- const attHtml=atts.length?'<div class="setcard"><h4>첨부</h4>'+atts.map((a,i)=>{
+ const attHtml=atts.length?'<h4 style="margin:22px 0 2px;font-size:17px">첨부</h4>'+atts.map((a,i)=>{
    const idx=m.attachments.indexOf(a);
    const thumb=(a.kind==="photo"||a.kind==="drawing")
     ?'<img src="data:'+(a.mime||"image/jpeg")+";base64,"+a.data+'">'
     :'<span style="font-size:30px">'+(a.kind==="audio"?"🎙":"📎")+"</span>";
-   return '<div class="att">'+thumb+'<span style="flex:1">'+stHtml(a.name||"첨부")+
-    '</span><button class="soft fix" data-vattopen="'+idx+'">열기</button></div>'}).join("")+"</div>":"";
+   return '<div class="docatt">'+thumb+'<span style="flex:1">'+stHtml(a.name||"첨부")+
+    '</span><button class="soft fix" data-vattopen="'+idx+'">열기</button></div>'}).join(""):"";
  $("#app").innerHTML='<div class="screen">'+
   '<div class="screenhead"><span class="sub" style="flex:1">메모 보기 · 읽기 전용</span>'+
   '<button class="primary" id="viewEditTop">편집</button></div>'+
   '<div class="screenhead"><h2>메모 보기</h2>'+
   '<button class="exitbtn" id="exitBtn">나가기</button></div>'+
   '<p class="sub">'+esc(tpl.name)+(m.important?" · 잠긴 메모":"")+"</p>"+
-  '<div class="insearch"><input id="edSearch" placeholder="이 메모 안에서 찾기">'+
-  '<span class="cnt" id="edSearchCount"></span>'+
-  '<button class="soft fix" id="edPrev">이전</button>'+
-  '<button class="soft fix" id="edNext">다음</button></div>'+
   '<div class="insearch"><input id="inSearch" placeholder="이 메모 안에서 찾기">'+
   '<span class="cnt" id="inSearchCount"></span>'+
   '<button class="soft fix" id="inPrev">이전</button>'+
   '<button class="soft fix" id="inNext">다음</button></div>'+
-  '<div class="paper"><div class="viewtext" data-st style="font-size:20px;font-weight:700;padding:0 8px">'+
-  esc(m.title||"제목 없음")+"</div>"+
-  '<div class="bodybox" style="'+bodyBoxStyle(m)+'">'+patternHtml(m)+
-  '<div class="inner">'+bodyHtml+"</div></div></div>"+attHtml+
+  '<div class="docview"><div class="doctitle" data-st>'+esc(m.title||"제목 없음")+"</div>"+
+  '<div class="docrule" style="background:'+MEMO_COLORS[m.color%16]+'"></div>'+
+  '<div class="docbody">'+bodyHtml+"</div></div>"+attHtml+
+  (m.prev?'<button class="soft" id="viewRestorePrev" style="width:100%;margin-top:18px">이전 버전으로 되돌리기</button>':"")+
   '<div class="row" style="margin-top:14px"><button class="primary" id="viewEdit" style="padding:15px">편집하기</button>'+
   '<button class="danger fix" id="viewDelete">삭제</button></div></div>';
  const edit=()=>showEditor(m,false);
  $("#viewEditTop").onclick=edit;$("#viewEdit").onclick=edit;
  $("#exitBtn").onclick=()=>{stopVoicePlayer();showBoard()};
  $("#viewDelete").onclick=()=>deleteMemoFlow([m],showBoard);
+ const vrp=$("#viewRestorePrev");
+ if(vrp)vrp.onclick=()=>confirmDialog("이전 버전으로 되돌릴까요?",
+  "지금 내용은 이전 버전 자리에 보관되므로, 다시 누르면 지금 모습으로 돌아올 수 있습니다.",
+  "되돌리기",async()=>{
+   const doRestore=async()=>{if(restorePrev(m)){await persist();
+    toast("이전 버전으로 되돌렸습니다");showViewer(m)}};
+   if(m.important)authPin(doRestore,"잠긴 메모");else await doRestore()});
  const plains=()=>[...document.querySelectorAll("[data-st]")].map(el=>el.dataset.plain);
  document.querySelectorAll("[data-st]").forEach(el=>el.dataset.plain=el.textContent);
  const renderSearch=scrollIt=>{
@@ -730,7 +752,7 @@ function showViewer(m){
    link.download=a.name||"첨부파일";link.click()}})}
 
 /* ===== 편집 ===== */
-let draft=null,draftIsNew=false;
+let draft=null,draftIsNew=false,draftEntrySnapshot="",draftEntryKey="";
 let voiceRec=null,voicePlayer=null,playingVoiceKey=null;
 const HAND_COLORS=["#33302A","#E53935","#FB8C00","#F9A825","#43A047","#1E88E5","#8E24AA","#EC407A"];
 const HAND_PENS=[["ball","볼펜"],["pencil","연필"],["brush","붓펜"],["highlighter","형광펜"]];
@@ -745,6 +767,7 @@ function showEditor(m,isNew){
  stopVoicePlayer();
  handState={page:0,color:HAND_COLORS[0],width:1,pen:"ball",eraser:false,undo:[],dirty:false,loading:false,loadToken:0};
  draft=normalizeMemo(JSON.parse(JSON.stringify(memoJson(m))));draftIsNew=isNew;currentMemoId=m.id;
+ draftEntrySnapshot=snapshotJson(m);draftEntryKey=contentKey(m);
  if(draft.template===1&&!draft.fields.persons)draft.fields=accountDefaultFields();
  renderEditor()}
 function collectEditor(){
@@ -792,6 +815,10 @@ function renderEditor(){
   '<div class="screenhead"><h2>'+(draftIsNew?"새 메모":"메모")+'</h2>'+
   '<button class="exitbtn" id="exitBtn">나가기</button></div>'+
   '<p class="sub">'+esc(tpl.name)+(m.important?" · 잠긴 메모":"")+"</p>"+
+  '<div class="insearch"><input id="edSearch" placeholder="이 메모 안에서 찾기">'+
+  '<span class="cnt" id="edSearchCount"></span>'+
+  '<button class="soft fix" id="edPrev">이전</button>'+
+  '<button class="soft fix" id="edNext">다음</button></div>'+
   '<button class="decobtn" id="decoBtn"><span class="dot" style="background:'+MEMO_COLORS[m.color%16]+'"></span>'+
   '<span style="font-size:26px;color:'+PIN_COLORS[m.pinColor%16]+'">'+(m.pinShape>=0?PIN_GLYPHS[m.pinShape]:"")+"</span>"+
   '<span style="flex:1">꾸미기 — 메모 색상 · 압정 · 속지 무늬</span><span>›</span></button>'+
@@ -809,7 +836,10 @@ function renderEditor(){
   (draftIsNew?"":'<button class="danger" id="edDelete">삭제</button>')+"</div></div>"+
   '<button class="primary" style="width:100%;padding:16px" id="saveBottom">저장하기</button></div>';
  const save=async()=>{if(voiceRec)await stopRecording(false);
-  stopVoicePlayer();collectEditor();draft.modified=now();
+  stopVoicePlayer();collectEditor();
+  // 내용이 바뀌었으면 진입 시점 모습을 이전 버전으로 보관 (원본 보호)
+  if(!draftIsNew&&contentKey(draft)!==draftEntryKey)draft.prev=draftEntrySnapshot;
+  draft.modified=now();
   const i=V.memos.findIndex(x=>x.id===draft.id);
   if(i>=0)V.memos[i]=draft;else V.memos.unshift(draft);
   const wasNew=draftIsNew;draftIsNew=false;await persist();toast("저장했습니다");
@@ -818,9 +848,19 @@ function renderEditor(){
  $("#exitBtn").onclick=()=>{stopVoicePlayer();
   const backTo=()=>{if(draftIsNew)showBoard();
    else showViewer(V.memos.find(x=>x.id===draft.id)||draft)};
-  if(voiceRec)confirmDialog("녹음 중입니다","녹음을 멈추고 나가면 지금 녹음한 내용은 저장되지 않습니다. 나갈까요?","나가기",
+  if(voiceRec)return confirmDialog("녹음 중입니다","녹음을 멈추고 나가면 지금 녹음한 내용은 저장되지 않습니다. 나갈까요?","나가기",
    async()=>{await stopRecording(true);backTo()});
-  else backTo()};
+  // 미저장 변경 확인: 원본은 사본 편집이라 버리면 그대로 유지된다
+  collectEditor();
+  const blankNew=draftIsNew&&!draft.title.trim()&&!draft.body.trim();
+  if(blankNew||contentKey(draft)===draftEntryKey)return backTo();
+  openModal("<h3>저장하지 않은 변경이 있습니다</h3>"+
+   "<p>바꾼 내용을 저장하고 나갈까요, 버리고 나갈까요?</p>"+
+   '<div class="row"><button class="soft" id="exitDiscard">버리고 나가기</button>'+
+   '<button class="primary" id="exitSave">저장하고 나가기</button></div>'+
+   '<button class="soft" style="width:100%;margin-top:8px" onclick="closeModal()">계속 편집</button>');
+  $("#exitSave").onclick=async()=>{closeModal();await save()};
+  $("#exitDiscard").onclick=()=>{closeModal();backTo()}};
  $("#decoBtn").onclick=()=>{collectEditor();showDecoSheet()};
  $("#lockToggle").onclick=()=>{collectEditor();draft.important=!draft.important;renderEditor()};
  const del=$("#edDelete");if(del)del.onclick=()=>{
